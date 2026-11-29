@@ -1,4 +1,5 @@
 // v12.27.1 主畫面 App 也先走 Google 彈窗；失敗顯示錯誤與版本
+// v12.31 小姐報班位置（分店開關／GPS 範圍；幹部代報班不受限）
 // v12.27 修正 iPhone Google 登入（具名 app redirect／persistence）；v12.26 報班頁獨立登入（具名 Firebase app girl）；v12.25 登出可達、店長職級；v12.24 報班頁跟主題色
 // v12.23 Google 登入（popup＋redirect、內建瀏覽器提示）
 // v12.22 換日補跑時新日看板清空（未關帳房只留在歸檔／待辦）
@@ -8,7 +9,7 @@
 // v12.15 小姐報班（Google＋編號密碼；已取消 Apple）
 import {firebaseConfig} from '../firebase-config.js';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import {bootNamedApp,clearLegacyDefaultSession,authReady} from '../auth-scope.js?v=12.30';
+import {bootNamedApp,clearLegacyDefaultSession,authReady} from '../auth-scope.js?v=12.31';
 import {getAuth,connectAuthEmulator,signInWithEmailAndPassword,signOut,onAuthStateChanged,
   GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,updateProfile} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,connectFirestoreEmulator,doc,getDoc,setDoc,updateDoc,addDoc,collection,onSnapshot,query,where,runTransaction} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
@@ -25,7 +26,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const $=id=>document.getElementById(id);
 const isiOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const isStandalone=()=>window.matchMedia('(display-mode: standalone)').matches;
-const APP_VER='v12.30';
+const APP_VER='v12.31';
 const useRedirect=()=>false; // 主畫面 App 也先 popup
 let loginHold='';
 const KT_UID='PJGFBvQAUxSQQTdWgMLBsGwx7VN2';
@@ -58,6 +59,9 @@ const I18N={
   needLogin:'請先登入',statOn:'今日已報班',statOff:'尚未報班',
   myTai:'我的台數',noTai:'今天還沒有台數（上台後會顯示）。',hist:'歷史台數',
   tai:'台數',priv:'私檯',order:'訂番',when:'時間',empty:'沒有紀錄',
+  closed:'報班未開放',locating:'正在取得目前位置…',tooFar:'目前不在報班位置範圍內，無法報班。',
+  unverified:'未設定報班位置，此次報班標記為未驗證位置。',geoNeed:'請允許定位後再報班。',
+  distLabel:'距離報班位置',allowR:'允許範圍',unverifiedTag:'未驗證位置',inRange:'已在報班範圍內',
   fail:'失敗：',net:'網路連不上，請稍後再試',bad:'編號或密碼錯誤',
   lang:'語言'},
  vi:{brand:'Điểm danh',login:'Đăng nhập điểm danh',id:'Mã nhân viên',pw:'Mật khẩu',go:'Đăng nhập',google:'Đăng nhập bằng Google',apple:'Đăng nhập bằng Apple',or:'Hoặc dùng mã và mật khẩu',
@@ -81,6 +85,9 @@ const I18N={
   needLogin:'Vui lòng đăng nhập',statOn:'Đã điểm danh hôm nay',statOff:'Chưa điểm danh',
   myTai:'Số bàn của tôi',noTai:'Hôm nay chưa có bàn.',hist:'Lịch sử',
   tai:'Bàn',priv:'Bàn riêng',order:'Đặt',when:'Thời gian',empty:'Không có dữ liệu',
+  closed:'Điểm danh chưa mở',locating:'Đang lấy vị trí…',tooFar:'Bạn không trong phạm vi điểm danh, không thể điểm danh.',
+  unverified:'Chưa đặt vị trí điểm danh; lần này được đánh dấu chưa xác minh vị trí.',geoNeed:'Hãy cho phép định vị rồi điểm danh.',
+  distLabel:'Cách điểm điểm danh',allowR:'Phạm vi cho phép',unverifiedTag:'Chưa xác minh vị trí',inRange:'Trong phạm vi điểm danh',
   fail:'Lỗi: ',net:'Mất mạng, thử lại sau',bad:'Sai mã hoặc mật khẩu',
   lang:'Ngôn ngữ'},
  en:{brand:'Hostess check-in',login:'Sign in to check in',id:'Staff or hostess number',pw:'Password',go:'Sign in',google:'Continue with Google',apple:'Continue with Apple',or:'Or use ID and password',
@@ -104,6 +111,9 @@ const I18N={
   needLogin:'Please sign in',statOn:'Checked in today',statOff:'Not checked in yet',
   myTai:'My tables',noTai:'No tables yet today.',hist:'History',
   tai:'Tables',priv:'Private',order:'Booked',when:'Time',empty:'No records',
+  closed:'Check-in is closed',locating:'Getting your location…',tooFar:'You are outside the check-in area.',
+  unverified:'No check-in location is set; this check-in is marked unverified.',geoNeed:'Please allow location access and try again.',
+  distLabel:'Distance',allowR:'Allowed radius',unverifiedTag:'Location unverified',inRange:'Inside check-in area',
   fail:'Failed: ',net:'Network error, please try again',bad:'Wrong ID or password',
   lang:'Language'},
  th:{brand:'เช็กอินพนักงาน',login:'เข้าสู่ระบบเพื่อเช็กอิน',id:'รหัสพนักงาน',pw:'รหัสผ่าน',go:'เข้าสู่ระบบ',google:'เข้าสู่ระบบด้วย Google',apple:'เข้าสู่ระบบด้วย Apple',or:'หรือใช้รหัสและรหัสผ่าน',
@@ -127,6 +137,9 @@ const I18N={
   needLogin:'กรุณาเข้าสู่ระบบ',statOn:'เช็กอินวันนี้แล้ว',statOff:'ยังไม่ได้เช็กอิน',
   myTai:'จำนวนโต๊ะของฉัน',noTai:'วันนี้ยังไม่มีโต๊ะ',hist:'ประวัติ',
   tai:'โต๊ะ',priv:'ส่วนตัว',order:'จอง',when:'เวลา',empty:'ไม่มีข้อมูล',
+  closed:'ยังไม่เปิดเช็กอิน',locating:'กำลังขอตำแหน่ง…',tooFar:'คุณอยู่นอกระยะเช็กอิน',
+  unverified:'ยังไม่ได้ตั้งตำแหน่งเช็กอิน รายการนี้จะถูกทำเครื่องหมายว่ายังไม่ตรวจตำแหน่ง',geoNeed:'กรุณาอนุญาตการระบุตำแหน่งแล้วลองใหม่',
+  distLabel:'ระยะ',allowR:'รัศมีที่อนุญาต',unverifiedTag:'ยังไม่ตรวจตำแหน่ง',inRange:'อยู่ในระยะเช็กอิน',
   fail:'ล้มเหลว: ',net:'เน็ตมีปัญหา ลองใหม่',bad:'รหัสหรือรหัสผ่านผิด',
   lang:'ภาษา'}
 };
@@ -274,6 +287,7 @@ function subs(){
   const f=e=>console.warn(e);
   G.unsub.push(onSnapshot(doc(db,'config','settings'),s=>{
     try{G.cfg=s.exists()?JSON.parse(s.data().cfg||'{}'):{}}catch(_){G.cfg={}}
+    try{const raw=s.exists()?s.data().girlCheckinPlaces:null;G.places=typeof raw==='string'?JSON.parse(raw):(raw&&typeof raw==='object'?raw:{})}catch(_){G.places=G.places||{}}
     G.day=bizDay(Date.now());try{girlCatchUpRoll()}catch(e){}
     subMine();draw();
   },f));
@@ -320,25 +334,95 @@ async function setName(){
   }catch(e){G.msg=T('fail')+(e.code||e.message);draw()}
 }
 
+
+function placesOfBranch(bid){
+  bid=bid||((G.prof&&G.prof.branchId)||'xindian');
+  const all=G.places&&typeof G.places==='object'?G.places:{};
+  const src=all[bid]&&typeof all[bid]==='object'?all[bid]:{};
+  const locs=Array.isArray(src.locations)?src.locations.filter(x=>x&&isFinite(+x.lat)&&isFinite(+x.lng)):[];
+  return {open:src.open===false?false:true,locations:locs};
+}
+function distanceM(a,b,c,d){
+  if([a,b,c,d].some(v=>typeof v!=='number'||!isFinite(v)))return null;
+  const R=6371008.8,r=x=>x*Math.PI/180,dLat=r(c-a),dLng=r(d-b);
+  const x=Math.sin(dLat/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(x)));
+}
+function nearestPlace(lat,lng,locs){
+  let best=null;
+  (locs||[]).forEach(loc=>{
+    const d=distanceM(lat,lng,+loc.lat,+loc.lng);
+    if(d==null)return;
+    const r=isFinite(+loc.radiusM)&&+loc.radiusM>0?+loc.radiusM:100;
+    if(!best||d<best.distM)best={loc,distM:d,radiusM:r,inRange:d<=r};
+  });
+  return best;
+}
+function getPosition(){
+  return new Promise(resolve=>{
+    if(!navigator.geolocation)return resolve({error:T('geoNeed')});
+    navigator.geolocation.getCurrentPosition(
+      p=>resolve({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:Math.round(p.coords.accuracy||0),posTs:Math.round(p.timestamp||0)}),
+      e=>resolve({error:T('geoNeed')}),
+      {enableHighAccuracy:true,timeout:20000,maximumAge:0});
+  });
+}
+
 async function punch(on,forId){
   const staff=isStaff(G.prof);
   const g=staff?(G.roster||[]).find(x=>String(x.id)===String(forId||G.pickId)) : G.prof;
   const id=staff?String(forId||G.pickId||'').trim():girlIdOf(G.prof);
-  if(!id){G.msg=staff?T('pickFirst'):T('noLink');draw();return}
+  if(!id){G.msg=staff?T('pickFirst'):T('noLink');G.msgVi='';draw();return}
   const day=bizDay(Date.now());
   G.day=day;
+  const bid=(G.prof&&G.prof.branchId)||'xindian';
+  const plc=placesOfBranch(bid);
   const rec={
     uid:G.user.uid,girlId:id,name:staff?((g&&(g.name||g.nm))||id):(G.prof.name||id),day,on,at:Date.now(),
-    src:staff?'staff':'self',by:staff?(G.prof.name||G.prof.staffId||''):'',tz:'Asia/Taipei'
+    src:staff?'staff':'self',by:staff?(G.prof.name||G.prof.staffId||''):'',tz:'Asia/Taipei',
+    branchId:bid
   };
   if(staff&&(G.prof.girlId||G.prof.test)&&String(id)===String(G.prof.girlId||'T57')){rec.test=true;rec.src='test'}
+  if(staff){rec.geoStatus='staff'}
+
+  if(on&&!staff){
+    if(plc.open===false){G.msg=T('closed');G.msgVi=(I18N.vi&&I18N.vi.closed)||'';draw();return}
+    const needGeo=!!(plc.locations&&plc.locations.length);
+    G.msg=T('locating');G.msgVi=(I18N.vi&&I18N.vi.locating)||'';draw();
+    const pos=await getPosition();
+    if(needGeo&&pos.error){G.msg=pos.error||T('geoNeed');G.msgVi=(I18N.vi&&I18N.vi.geoNeed)||'';draw();return}
+    if(!pos.error&&isFinite(pos.lat)&&isFinite(pos.lng)){
+      rec.lat=+pos.lat.toFixed(7);rec.lng=+pos.lng.toFixed(7);rec.accuracy=pos.accuracy||0;rec.posTs=pos.posTs||Date.now();
+      if(needGeo){
+        const near=nearestPlace(pos.lat,pos.lng,plc.locations);
+        const dist=near?Math.round(near.distM):null;
+        rec.distM=dist;rec.inRange=!!(near&&near.inRange);
+        rec.locId=near&&near.loc&&near.loc.id||'';rec.locName=near&&near.loc&&near.loc.name||'';
+        rec.radiusM=near?near.radiusM:100;
+        if(!near||!near.inRange){
+          rec.flags=['超出範圍'];rec.geoStatus='outside';
+          const d=dist!=null?dist:'—',r=near?near.radiusM:100;
+          G.msg=T('tooFar')+'（'+T('distLabel')+' '+d+' 公尺，'+T('allowR')+' '+r+' 公尺）';
+          G.msgVi=((I18N.vi&&I18N.vi.tooFar)||'')+' ('+d+' m / '+r+' m)';
+          G.geoErr={dist:d,radius:r};draw();return;
+        }
+        rec.flags=[];rec.geoStatus='ok';
+      }else{
+        rec.flags=['未驗證位置'];rec.geoStatus='unverified';rec.inRange=null;rec.distM=null;
+      }
+    }else{
+      rec.flags=['未驗證位置'];rec.geoStatus='unverified';
+    }
+  }
 
   if(!on){rec.cancelAt=Date.now();rec.cancelReq=true}
   try{
     await setDoc(doc(db,'girlCheckin',day+'_'+id),rec,{merge:true});
-    G.msg=on?T('onOk'):T('offOk');
+    G.msg=on?(rec.geoStatus==='unverified'?T('onOk')+'（'+T('unverifiedTag')+'）':T('onOk')):T('offOk');
+    G.msgVi=on?(rec.geoStatus==='unverified'?((I18N.vi&&I18N.vi.onOk)||'')+' ('+((I18N.vi&&I18N.vi.unverifiedTag)||'')+')':((I18N.vi&&I18N.vi.onOk)||'')):((I18N.vi&&I18N.vi.offOk)||'');
+    G.geoErr=null;
     // 實際能不能取消（已有番）由排檯端自動判斷；若被標成需幹部，snapshot 會回來顯示
-  }catch(e){G.msg=T('fail')+(e.code||e.message)}
+  }catch(e){G.msg=T('fail')+(e.code||e.message);G.msgVi=''}
   draw();
 }
 
@@ -378,15 +462,20 @@ function draw(){
   const blocked=!!(G.checkin&&G.checkin.review==='需幹部處理');
   const todayH=G.hist.find(h=>h.day===day);
   const past=G.hist.filter(h=>h.day!==day).slice(0,14);
+  const plc=placesOfBranch((p.branchId)||'xindian');
+  const closed=plc.open===false;
+  const geoNote=G.checkin&&G.checkin.geoStatus==='unverified'?T('unverifiedTag'):(G.checkin&&G.checkin.geoStatus==='ok'&&G.checkin.distM!=null?T('inRange')+' · '+Math.round(G.checkin.distM)+' m':'');
+  const msgWarn=G.msg&&(G.msg===T('closed')||G.msg===T('tooFar')||G.msg.startsWith(T('tooFar'))||G.msg===T('geoNeed')||G.msg===T('offHold')||G.msg.startsWith(T('fail'))||G.geoErr);
   $('main').innerHTML=`
     <div class=clock>${T('today')} <b>${esc(day)}</b> · ${T('clock')} ${hm(Date.now())}（07:10 ${lang==='zh'?'營業日分界':'cut'}）</div>
     <div class=card>
       <h2>${T('hello')}${esc(p.name||'')}</h2>
-      <div class="${on?'ok':'hint'}">${on?T('statOn'):T('statOff')}${G.checkin&&G.checkin.at?' · '+hm(G.checkin.at):''}</div>
+      <div class="${on?'ok':'hint'}">${on?T('statOn'):T('statOff')}${G.checkin&&G.checkin.at?' · '+hm(G.checkin.at):''}${geoNote?' · '+esc(geoNote):''}</div>
+      ${closed?`<div class=warn>${T('closed')}<span class=vi>${esc((I18N.vi&&I18N.vi.closed)||'')}</span></div>`:''}
       ${blocked?`<div class=warn>${T('offHold')}</div>`:''}
-      ${G.msg?`<div class="${G.msg===T('offHold')||G.msg.startsWith(T('fail'))?'warn':'ok'}">${esc(G.msg)}</div>`:''}
+      ${G.msg?`<div class="${msgWarn?'warn':'ok'}">${esc(G.msg)}${G.msgVi?`<span class=vi>${esc(G.msgVi)}</span>`:''}</div>`:''}
       ${girlIdOf(p)?'':`<div class=warn>${T('noLink')}</div>`}
-      <button class="big ${on?'b-off':'b-on'}" type=button id=bGo ${girlIdOf(p)?'':'disabled'}>${on?T('off'):T('on')}</button>
+      <button class="big ${on?'b-off':'b-on'}" type=button id=bGo ${girlIdOf(p)&&!(!on&&closed)?'':'disabled'}>${on?T('off'):T('on')}</button>
     </div>
     <div class=card>
       <h2>${T('myTai')}（${esc(day)}）</h2>
@@ -438,7 +527,7 @@ function drawStaff(){
     </div>`:''}
     <div class=card>
       <h2>${T('todayList')}</h2>
-      ${list.filter(x=>x.on).length?list.filter(x=>x.on).map(x=>`<div class=row><span>${esc(x.girlId)} ${esc(x.name||'')}</span><span>${x.at?hm(x.at):''}${x.src==='staff'?' · '+esc(x.by||''):''}</span></div>`).join(''):`<p class=hint>${T('empty')}</p>`}
+      ${list.filter(x=>x.on).length?list.filter(x=>x.on).map(x=>`<div class=row><span>${esc(x.girlId)} ${esc(x.name||'')}</span><span>${x.at?hm(x.at):''}${x.src==='staff'?' · '+esc(x.by||''):''}${x.geoStatus==='unverified'?' · '+T('unverifiedTag'):''}${x.distM!=null?' · '+Math.round(x.distM)+' m':''}</span></div>`).join(''):`<p class=hint>${T('empty')}</p>`}
     </div>
     <div class=bar>
       <button type=button id=bName>${T('editName')}</button>

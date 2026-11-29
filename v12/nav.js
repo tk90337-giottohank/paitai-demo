@@ -75,6 +75,7 @@
     {label:'登入／切換人員',fn:'openLogin',min:0},
     {label:'我的帳號',fn:'navAccount',min:0},
     {label:'人員帳號管理',fn:'navStaff',min:2},
+    {label:'小姐報班位置',fn:'openGirlCheckinPlaces',min:2},
     {label:'登入教學',fn:'openHelp',min:0},
     {label:'分店管理',fn:'openBranches',min:5},
     {label:'登入紀錄',fn:'navLoginLogs',min:4}
