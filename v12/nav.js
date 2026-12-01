@@ -31,6 +31,8 @@
     {label:'本週排班',fn:'openWeekSched',min:0},
     {label:'打卡（定位）',fn:'openPunch',min:0},
     {label:'少爺薪資',fn:'openPayroll',min:2},
+    {label:'當日發薪',fn:'openDailyPayout',min:2},
+    {label:'今日領錢簽收',fn:'openMyPayout',min:1},
     {label:'幹部薪資',fn:'openCadrePay',min:3},
     {label:'寄酒',fn:'openWine',min:0},
     {label:'寄放／預支',fn:'openLedger',min:0}
@@ -48,6 +50,8 @@
     {label:'今日營收',fn:'openRevenue',min:0},
     {label:'小姐台數',fn:'openGirlPay',min:2},
     {label:'小姐台數對帳',fn:'openGirlTaiReport',min:2},
+    {label:'當日發薪',fn:'openDailyPayout',min:2},
+    {label:'今日領錢簽收',fn:'openMyPayout',min:1},
     {label:'訂番獎金',fn:'navBonus',min:0},
     {label:'月出勤報表',fn:'openReport',min:0}
   ]}

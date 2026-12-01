@@ -1,5 +1,6 @@
 rules_version = '2';
-// 排檯系統 paitai-system — Firestore 安全規則（v12.32）
+// 排檯系統 paitai-system — Firestore 安全規則（v12.33）
+// v12.33 當日領錢簽收：本人只能寫自己的確認欄；確認後金額鎖定
 // v12.32 裝置綁定／離職解除綁定；小姐只讀自己當日台數；坐台／報班統計僅幹部以上；排檯表照片除老闆+不可刪
 // 角色：小姐/少爺=1 < 幹部=2 < 經理=3 < 店長=4 < 老闆=5 < 特殊（冠廷）=6；tv=唯讀看板（0）；pending=待核准（0）
 // 小姐只能走獨立報班頁，不能讀寫營業日主檔；只讀自己的報班／台數，只寫自己的報班紀錄
@@ -16,6 +17,30 @@ service cloud.firestore {
     function isHostess() { return active() && me().role == '小姐'; }
     function myGirl() { return me().get('girlId', me().get('staffId', '')); }
     function hostessOk() { return isHostess() && me().get('gone', false) != true; }
+    function myStaff() { return me().get('staffId', ''); }
+    function isPayStaff() {
+      return active() && me().role != '小姐' && me().role != 'pending' && me().role != 'room' && me().role != 'tv'
+        && (staff() || isKitchen() || me().role == '公主');
+    }
+    function isMinePay(d) {
+      return d.kind == 'girl' && hostessOk() && d.personId == myGirl()
+        || d.kind == 'staff' && isPayStaff() && d.personId == myStaff();
+    }
+    function canFixLockedPay() {
+      return lvl() >= 4 || (lvl() >= 2 && me().get('canAdjustLockedPay', false) == true);
+    }
+    function isPayoutMine() { return isMinePay(resource.data); }
+    function payWin7(d) {
+      return d.dayStartMs is number
+        && request.time.toMillis() >= d.dayStartMs
+        && request.time.toMillis() < d.dayStartMs + 604800000;
+    }
+    function payoutWindow7() { return payWin7(resource.data); }
+    function payoutSameDay() {
+      return resource.data.dayStartMs is number
+        && request.time.toMillis() >= resource.data.dayStartMs
+        && request.time.toMillis() < resource.data.dayStartMs + 86400000;
+    }
     function staff() { return lvl() >= 1 && me().role != '小姐' && me().role != 'pending'; }
     function reader() { return staff() || isTV(); }
     function validRole(r) { return r in ['小姐', '少爺', '幹部', '經理', '店長', '老闆', '特殊', 'tv', 'kitchen', 'room', 'pending']; }
@@ -129,6 +154,15 @@ service cloud.firestore {
         && (
           request.auth.uid == uid
           || actorIsGuanting()
+          || (!isGuarantor(resource.data) && rank(resource.data.role) < lvl())
+        );
+      // v12.33 店長以上可授予／收回「可修正已鎖金額」（僅幹部或經理；不寫入金鑰）
+      allow update: if lvl() >= 4
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['canAdjustLockedPay'])
+        && request.resource.data.canAdjustLockedPay is bool
+        && rank(resource.data.role) >= 2 && rank(resource.data.role) < 4
+        && (
+          actorIsGuanting()
           || (!isGuarantor(resource.data) && rank(resource.data.role) < lvl())
         );
       allow delete: if false;
@@ -451,6 +485,79 @@ service cloud.firestore {
         && request.resource.data.raw == resource.data.raw
         && request.resource.data.saved == resource.data.saved;
       allow delete: if false;
+    }
+
+
+    // v12.33 當日領錢簽收（確認後不可改原金額；調整為子集合）
+    match /payouts/{id} {
+      allow read: if lvl() >= 2 || (isPayoutMine() && payoutWindow7());
+      allow create: if lvl() >= 2
+        && request.resource.data.day is string
+        && request.resource.data.kind in ['girl', 'staff']
+        && request.resource.data.personId is string
+        && request.resource.data.branchId is string
+        && request.resource.data.amount is number
+        && request.resource.data.status in ['unpaid', 'paid']
+        && request.resource.data.dayStartMs is number
+        && request.resource.data.paidBy == request.auth.uid;
+      allow update: if lvl() >= 2
+        && resource.data.status in ['unpaid', 'paid']
+        && request.resource.data.status in ['unpaid', 'paid']
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.kind == resource.data.kind
+        && request.resource.data.personId == resource.data.personId
+        && request.resource.data.branchId == resource.data.branchId
+        && request.resource.data.amount is number;
+      // 幹部現場簽收，或店長請再確認（不可改原金額）
+      allow update: if lvl() >= 2
+        && resource.data.status == 'paid'
+        && request.resource.data.status in ['confirmed', 'disputed']
+        && request.resource.data.amount == resource.data.amount
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.personId == resource.data.personId
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'confirmedAt', 'confirmedAtTaipei', 'confirmUid', 'confirmMethod', 'confirmNote', 'confirmUa', 'signature', 'updatedAt']);
+      allow update: if canFixLockedPay()
+        && resource.data.status in ['confirmed', 'disputed']
+        && request.resource.data.status == 'paid'
+        && request.resource.data.amount == resource.data.amount
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.personId == resource.data.personId;
+      allow update: if canFixLockedPay()
+        && request.resource.data.amount == resource.data.amount
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.personId == resource.data.personId
+        && request.resource.data.kind == resource.data.kind
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt', 'adjustments']);
+      // 本人簽收（僅已發待確認、當日營業時段、只動確認欄）
+      allow update: if isPayoutMine()
+        && payoutSameDay()
+        && resource.data.status == 'paid'
+        && request.resource.data.status in ['confirmed', 'disputed']
+        && request.resource.data.amount == resource.data.amount
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.personId == resource.data.personId
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'confirmedAt', 'confirmedAtTaipei', 'confirmUid', 'confirmMethod', 'confirmNote', 'confirmUa', 'signature', 'updatedAt']);
+      allow delete: if false;
+      match /adjustments/{aid} {
+        allow read: if lvl() >= 2
+          || (isMinePay(get(/databases/$(database)/documents/payouts/$(id)).data)
+            && payWin7(get(/databases/$(database)/documents/payouts/$(id)).data));
+        allow create: if canFixLockedPay()
+          && request.resource.data.amt is number
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() > 0
+          && request.resource.data.by == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+    match /payoutLog/{id} {
+      allow read: if lvl() >= 2;
+      allow create: if signedIn()
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.action is string;
+      allow update, delete: if false;
     }
 
     match /audit/{id} {

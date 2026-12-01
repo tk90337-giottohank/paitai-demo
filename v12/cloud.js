@@ -13,8 +13,8 @@
 // v12 雲端同步層：Firebase Auth（員工編號＋密碼）＋ Firestore 即時同步
 import {firebaseConfig} from './firebase-config.js';
 import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import {bootNamedApp,clearLegacyDefaultSession,authReady} from './auth-scope.js?v=12.32';
-import {recognizeSheetPhotos} from './recognize-sheet.js?v=12.32';
+import {bootNamedApp,clearLegacyDefaultSession,authReady} from './auth-scope.js?v=12.33';
+import {recognizeSheetPhotos} from './recognize-sheet.js?v=12.33';
 import {getAuth,connectAuthEmulator,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,onAuthStateChanged,updatePassword,updateProfile,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,linkWithPopup,linkWithRedirect} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {where,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,connectFirestoreEmulator,doc,collection,onSnapshot,setDoc,deleteDoc,getDoc,writeBatch,addDoc,query,orderBy,limit,updateDoc,onSnapshotsInSync,serverTimestamp,getDocs,runTransaction} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 const EMU=/[?&]emu=1/.test(location.search);
@@ -109,7 +109,7 @@ function flush(){st.timer=null;if(!st.user||st.inited!==true||!isOps()){status()
 function audit(m){if(!st.user||TVMODE||!isOps()||st.inited!==true)return;addDoc(collection(db,'audit'),{uid:st.user.uid,name:st.prof.name,role:RL(st.prof.role),t:Date.now(),msg:String(m).slice(0,500)}).catch(()=>{})}
 // ---- 登入畫面 ----
 const ov=document.createElement('div');ov.id='fbLogin';ov.className='fb-login';ov.style.cssText='position:fixed;inset:0;z-index:9999;display:none;overflow:auto;padding:24px;font-size:17px';document.body.appendChild(ov);
-const APP_VER='v12.32';
+const APP_VER='v12.33';
 function isiOS(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
 function isStandalone(){return !!(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone)}
 function useRedirect(){return false} // 主畫面 App 也先走 popup；只有彈窗被擋才退回 redirect
@@ -287,10 +287,10 @@ function openStaff(){if(lv()<2)return alert('需幹部以上');document.getEleme
  if(!usersUnsub)usersUnsub=onSnapshot(uq,qs=>{USERS=[];qs.forEach(d=>USERS.push({uid:d.id,...d.data()}));USERS.sort((a,b)=>(RANK[b.role]||0)-(RANK[a.role]||0)||String(a.staffId||'').localeCompare(String(b.staffId||'')));redrawTbl();const box=document.getElementById('permLogBox');if(box)box.outerHTML=permLogHtml()},fail);
  if(!permUnsub)permUnsub=onSnapshot(query(collection(db,'permLog'),orderBy('at','desc'),limit(30)),qs=>{PERMLOGS=[];qs.forEach(d=>PERMLOGS.push({id:d.id,...d.data()}));const box=document.getElementById('permLogBox');if(box)box.outerHTML=permLogHtml()},()=>{});
  drawStaff()}
-function staffTbl(){const roles=assignableRoles();return`<table class=sch id=stTbl><tr><th>編號</th><th>名字</th><th>分店<span class=vi>Cửa hàng</span></th><th>角色</th><th>幹部職位<span class=vi>Chức vụ cán bộ</span></th><th>狀態</th>${lv()>=4?'<th>密碼</th>':''}<th></th></tr>${USERS.map(u=>{const mine=u.uid==st.user.uid,can=canEditUser(u);
-  return`<tr class="${u.test?'testacct':''}"><td>${esc(u.staffId)}${u.room?`<br><small>包廂 ${esc(u.room)}</small>`:''}${u.girlId?`<br><small>小姐 ${esc(u.girlId)}</small>`:''}${u.email?`<br><small>${esc(u.email)}</small>`:''}${u.test?`<br><small style="color:#fc3">測試帳號</small>`:''}</td><td>${esc(u.name)}${u.test?`<br><small style="color:#fc3">測試用・可稍後停用</small>`:''}</td><td>${isOwnerPlus()&&!mine?`<select onchange="Cloud.setBranch('${u.uid}',this.value)">${(typeof branches==='function'?branches():[{id:'xindian',name:'新店'},{id:'other',name:'另一間店'}]).map(b=>`<option value="${b.id}" ${(u.branchId||'xindian')==b.id?'selected':''}>${b.name}</option>`).join('')}</select>`:esc((typeof branchText==='function'?branchText(u.branchId||'xindian'):(u.branchId==='other'?'另一間店':'新店')))}</td><td>${can?`<select onchange="Cloud.setRole('${u.uid}',this.value)">${roles.map(r=>`<option value="${r}" ${r==u.role?'selected':''}>${r=='特殊'?'冠廷（最高）':RL(r)}</option>`).join('')}</select>`:esc(RL(u.role))+(mine?'（自己）':'')}</td><td>${lv()>=4?`<select onchange="Cloud.setCadrePost('${u.uid}',this.value)"><option value="">（未指定）</option>${(window.CADRE_POSTS||['店長','主要幹部','現場經理','儲備幹部']).map(p=>`<option value="${p}" ${(u.cadrePost||(typeof cadrePostOf==='function'&&cadrePostOf(u.uid))||'')==p?'selected':''}>${p}</option>`).join('')}</select>`:esc(u.cadrePost||(typeof cadrePostOf==='function'&&cadrePostOf(u.uid))||'—')}</td><td>${u.disabled?'<b style="color:#e44">停用</b>':'啟用'}</td>${lv()>=4?`<td>${canPw(u)?(PWshow[u.uid]?(PW[u.uid]?`<code>${esc(PW[u.uid])}</code>`:'<span style="color:#aaa">未記錄</span>'):'••••')+` <button type=button class=s onclick="Cloud.togglePw('${u.uid}')">${PWshow[u.uid]?'隱藏':'👁 顯示'}</button> <button type=button class=s onclick="Cloud.copyPw('${u.uid}')">複製</button> <button type=button class=s onclick="Cloud.resetPw('${u.uid}')">重設密碼</button>`:'—'}</td>`:''}<td>${can?`<button type=button class=s onclick="Cloud.setDisabled('${u.uid}',${!u.disabled})">${u.disabled?'啟用':'停用'}</button>`:''}</td></tr>`}).join('')}</table>`}
+function staffTbl(){const roles=assignableRoles();return`<table class=sch id=stTbl><tr><th>編號</th><th>名字</th><th>分店<span class=vi>Cửa hàng</span></th><th>角色</th><th>幹部職位<span class=vi>Chức vụ cán bộ</span></th><th>可修正已鎖金額<span class=vi>Sửa số đã khóa</span></th><th>狀態</th>${lv()>=4?'<th>密碼</th>':''}<th></th></tr>${USERS.map(u=>{const mine=u.uid==st.user.uid,can=canEditUser(u);
+  return`<tr class="${u.test?'testacct':''}"><td>${esc(u.staffId)}${u.room?`<br><small>包廂 ${esc(u.room)}</small>`:''}${u.girlId?`<br><small>小姐 ${esc(u.girlId)}</small>`:''}${u.email?`<br><small>${esc(u.email)}</small>`:''}${u.test?`<br><small style="color:#fc3">測試帳號</small>`:''}</td><td>${esc(u.name)}${u.test?`<br><small style="color:#fc3">測試用・可稍後停用</small>`:''}</td><td>${isOwnerPlus()&&!mine?`<select onchange="Cloud.setBranch('${u.uid}',this.value)">${(typeof branches==='function'?branches():[{id:'xindian',name:'新店'},{id:'other',name:'另一間店'}]).map(b=>`<option value="${b.id}" ${(u.branchId||'xindian')==b.id?'selected':''}>${b.name}</option>`).join('')}</select>`:esc((typeof branchText==='function'?branchText(u.branchId||'xindian'):(u.branchId==='other'?'另一間店':'新店')))}</td><td>${can?`<select onchange="Cloud.setRole('${u.uid}',this.value)">${roles.map(r=>`<option value="${r}" ${r==u.role?'selected':''}>${r=='特殊'?'冠廷（最高）':RL(r)}</option>`).join('')}</select>`:esc(RL(u.role))+(mine?'（自己）':'')}</td><td>${lv()>=4?`<select onchange="Cloud.setCadrePost('${u.uid}',this.value)"><option value="">（未指定）</option>${(window.CADRE_POSTS||['店長','主要幹部','現場經理','儲備幹部']).map(p=>`<option value="${p}" ${(u.cadrePost||(typeof cadrePostOf==='function'&&cadrePostOf(u.uid))||'')==p?'selected':''}>${p}</option>`).join('')}</select>`:esc(u.cadrePost||(typeof cadrePostOf==='function'&&cadrePostOf(u.uid))||'—')}</td><td>${lv()>=4&&(RANK[u.role]||0)>=2&&(RANK[u.role]||0)<4?`<label style="display:inline-flex;align-items:center;gap:6px;min-height:44px"><input type=checkbox ${u.canAdjustLockedPay?'checked':''} onchange="Cloud.setCanAdjustLockedPay('${u.uid}',this.checked)"><span>授權</span></label>`:(u.canAdjustLockedPay?'已授權':(lv()>=4&&(RANK[u.role]||0)>=4?'職權內':'—'))}</td><td>${u.disabled?'<b style="color:#e44">停用</b>':'啟用'}</td>${lv()>=4?`<td>${canPw(u)?(PWshow[u.uid]?(PW[u.uid]?`<code>${esc(PW[u.uid])}</code>`:'<span style="color:#aaa">未記錄</span>'):'••••')+` <button type=button class=s onclick="Cloud.togglePw('${u.uid}')">${PWshow[u.uid]?'隱藏':'👁 顯示'}</button> <button type=button class=s onclick="Cloud.copyPw('${u.uid}')">複製</button> <button type=button class=s onclick="Cloud.resetPw('${u.uid}')">重設密碼</button>`:'—'}</td>`:''}<td>${can?`<button type=button class=s onclick="Cloud.setDisabled('${u.uid}',${!u.disabled})">${u.disabled?'啟用':'停用'}</button>`:''}</td></tr>`}).join('')}</table>`}
 function permLogHtml(){return`<div id=permLogBox style="margin-top:16px"><h3>權限變更紀錄</h3>
-  ${PERMLOGS.length?`<table class=sch><tr><th>誰</th><th>對象</th><th>從 → 到</th><th>時間（台北）</th></tr>${PERMLOGS.map(x=>`<tr><td>${esc(x.byName||x.by||'')}</td><td>${esc(x.targetName||x.targetStaffId||x.targetUid||'')}</td><td>${esc(RL(x.fromRole||''))} → ${esc(x.action=='setDisabled'?(x.toRole||''):RL(x.toRole||''))}</td><td>${esc(x.atTaipei||'')}</td></tr>`).join('')}</table>`:'<p style="font-size:13px;color:#aaa">尚無紀錄</p>'}</div>`}
+  ${PERMLOGS.length?`<table class=sch><tr><th>誰</th><th>對象</th><th>從 → 到</th><th>時間（台北）</th></tr>${PERMLOGS.map(x=>`<tr><td>${esc(x.byName||x.by||'')}</td><td>${esc(x.targetName||x.targetStaffId||x.targetUid||'')}</td><td>${esc(x.action=='setCanAdjustLockedPay'||x.action=='setDisabled'?(x.fromRole||'')+' → '+(x.toRole||''):(RL(x.fromRole||'')+' → '+RL(x.toRole||'')))}${x.action=='setCanAdjustLockedPay'?'（可修正已鎖金額）':''}</td><td>${esc(x.atTaipei||'')}</td></tr>`).join('')}</table>`:'<p style="font-size:13px;color:#aaa">尚無紀錄</p>'}</div>`}
 function drawStaff(){const roles=assignableRoles();
  const pend=USERS.filter(u=>u.role=='pending'&&!u.disabled);
  pageOpen(`<h2>人員帳號管理</h2>
@@ -350,6 +350,35 @@ async function setCadrePost(uid,post){
   try{await updateDoc(doc(db,'users',uid),{cadrePost:post||''})}catch(e){}
   const shown=(u.name==='特殊'?'冠廷':(u.name||u.staffId));
   if(typeof log==='function')log('將 '+shown+' 的幹部職位改為 '+(post||'（未指定）'));
+  try{if(typeof drawStaff==='function')drawStaff()}catch(err){}
+}
+function canFixLockedPay(){
+  if(lv()>=4)return true;
+  const p=st.prof||{};
+  return lv()>=2 && !!p.canAdjustLockedPay;
+}
+async function refreshPayPerm(){
+  try{
+    if(!st.user)return canFixLockedPay();
+    const d=await getDoc(doc(db,'users',st.user.uid));
+    if(d.exists()&&st.prof)st.prof.canAdjustLockedPay=!!d.data().canAdjustLockedPay;
+  }catch(e){}
+  return canFixLockedPay();
+}
+async function setCanAdjustLockedPay(uid,on){
+  if(lv()<4){alert('需店長以上才能授予或收回「可修正已鎖金額」');return typeof redrawTbl==='function'&&redrawTbl()}
+  const u=(typeof USERS!=='undefined'?USERS:[]).find(x=>x.uid==uid);
+  if(!u)return;
+  if(!isGuanting() && (RANK[u.role]||0)>=lv()){alert('只能修改職級低於自己的人');return redrawTbl()}
+  if((RANK[u.role]||0)<2||(RANK[u.role]||0)>=4){alert('此權限只能授予幹部或經理');return redrawTbl()}
+  const next=!!on;
+  if(!!u.canAdjustLockedPay===next)return;
+  const shown=(u.name==='特殊'?'冠廷':(u.name||u.staffId));
+  if(!confirm((next?'授予':'收回')+'「'+shown+'」可修正已鎖金額？更正仍只能新增調整、不會改掉原金額。'))return redrawTbl();
+  try{await updateDoc(doc(db,'users',uid),{canAdjustLockedPay:next})}catch(e){alert('更新失敗：'+(e.code||e.message));return redrawTbl()}
+  u.canAdjustLockedPay=next;
+  if(st.prof&&st.prof.uid===uid||(st.user&&st.user.uid===uid))st.prof.canAdjustLockedPay=next;
+  await writePermLog({targetUid:uid,targetName:u.name,targetStaffId:u.staffId,fromRole:next?'無':'可修正已鎖金額',toRole:next?'可修正已鎖金額':'已收回',action:'setCanAdjustLockedPay'});
   try{if(typeof drawStaff==='function')drawStaff()}catch(err){}
 }
 async function getUsers(){
@@ -1381,7 +1410,184 @@ async function deleteSheetImport(id){
   await deleteDoc(doc(db,'sheetImports',id));
 }
 
+
+function payoutDocId(day,kind,personId,branchId){
+  return String(day||'')+'_'+String(kind||'')+'_'+String(personId||'')+'_'+String(branchId||(typeof currentBranch==='function'?currentBranch():'xindian'));
+}
+function payoutDayStart(day){
+  if(typeof dayStartMs==='function')return dayStartMs(day);
+  const m=String(day||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(!m)return 0;
+  const n=Date.parse(m[1]+'-'+m[2]+'-'+m[3]+'T07:10:00+08:00');
+  return Number.isFinite(n)?n:0;
+}
+async function getPayout(id){
+  if(!id)return null;
+  if(lv()<1&&!(st.prof&&(st.prof.role==='小姐'||st.prof.role==='少爺'||st.prof.role==='kitchen'||st.prof.role==='公主')))return null;
+  const d=await getDoc(doc(db,'payouts',id));
+  if(!d.exists())return null;
+  const rec=Object.assign({id:d.id},d.data());
+  try{
+    const adj=await getDocs(collection(db,'payouts',id,'adjustments'));
+    rec.adjustments=adj.docs.map(x=>Object.assign({id:x.id},x.data())).sort((a,b)=>(a.at||0)-(b.at||0));
+  }catch(e){rec.adjustments=rec.adjustments||[]}
+  return rec;
+}
+async function listPayouts(day,branchId){
+  if(lv()<2)return [];
+  const bid=branchId||(typeof currentBranch==='function'?currentBranch():'xindian');
+  const qs=await getDocs(collection(db,'payouts'));
+  const rows=[];
+  for(const d of qs.docs){
+    const r=Object.assign({id:d.id},d.data());
+    if(day&&r.day!==day)continue;
+    if(bid&&r.branchId&&r.branchId!==bid)continue;
+    rows.push(r);
+  }
+  for(const r of rows){
+    try{
+      const adj=await getDocs(collection(db,'payouts',r.id,'adjustments'));
+      r.adjustments=adj.docs.map(x=>Object.assign({id:x.id},x.data())).sort((a,b)=>(a.at||0)-(b.at||0));
+    }catch(e){r.adjustments=r.adjustments||[]}
+  }
+  rows.sort((a,b)=>String(a.kind).localeCompare(b.kind)||String(a.personId).localeCompare(String(b.personId),undefined,{numeric:true}));
+  return rows;
+}
+async function writePayoutLog(row){
+  try{
+    await addDoc(collection(db,'payoutLog'),Object.assign({
+      at:Date.now(),atTaipei:taipeiStamp(),
+      by:st.user?st.user.uid:'',
+      byName:(st.prof&&(st.prof.name||st.prof.staffId))||'',
+      byRole:(st.prof&&st.prof.role)||''
+    },row));
+  }catch(e){}
+}
+async function markPayoutPaid(input){
+  if(lv()<2)throw new Error('需幹部以上才能發放');
+  const day=String(input&&input.day||'');
+  const kind=String(input&&input.kind||'');
+  const personId=String(input&&input.personId||'').trim();
+  if(!day||!kind||!personId)throw new Error('缺少發放對象');
+  if(kind!=='girl'&&kind!=='staff')throw new Error('身分不正確');
+  const branchId=String(input.branchId||(typeof currentBranch==='function'?currentBranch():'xindian'));
+  const id=payoutDocId(day,kind,personId,branchId);
+  const amount=Math.round(+input.amount||0);
+  const now=Date.now();
+  const existing=await getDoc(doc(db,'payouts',id));
+  if(existing.exists()){
+    const cur=existing.data()||{};
+    if(cur.status==='confirmed')throw new Error('對方已確認，金額已鎖定。如需更正請由店長以上新增調整。');
+    if(cur.status==='disputed'&&lv()<4)throw new Error('此筆有異議，請店長以上新增調整或請對方再確認。');
+  }
+  const rec={
+    day,kind,personId,branchId,
+    name:String(input.name||personId).slice(0,40),
+    dept:String(input.dept||(kind==='girl'?'小姐':'')).slice(0,20),
+    amount,breakdown:Array.isArray(input.breakdown)?input.breakdown.map(x=>({label:String(x.label||'').slice(0,80),amt:Math.round(+x.amt||0)})):[],
+    status:'paid',
+    dayStartMs:payoutDayStart(day),
+    paidAt:now,paidAtTaipei:taipeiStamp(),
+    paidBy:st.user?st.user.uid:'',
+    paidByName:(st.prof&&(st.prof.name||st.prof.staffId))||'',
+    paidByRole:(st.prof&&st.prof.role)||'',
+    updatedAt:now
+  };
+  if(!existing.exists()){
+    rec.createdAt=now;
+    rec.createdBy=st.user?st.user.uid:'';
+    rec.confirmNote='';
+    rec.confirmMethod='';
+    rec.signature='';
+    rec.confirmedAt=null;
+    rec.confirmedAtTaipei='';
+    rec.confirmUid='';
+  }else{
+    const cur=existing.data()||{};
+    if(cur.status==='paid'||cur.status==='unpaid'||cur.status==='disputed'){
+      rec.confirmedAt=null;
+      rec.confirmedAtTaipei='';
+      rec.confirmUid='';
+      rec.confirmNote='';
+      rec.confirmMethod='';
+      rec.signature='';
+    }
+  }
+  await setDoc(doc(db,'payouts',id),rec,{merge:true});
+  await writePayoutLog({action:'paid',payoutId:id,day,kind,personId,amount,branchId});
+  return id;
+}
+async function confirmPayout(id,opt){
+  if(!id)throw new Error('缺少簽收紀錄');
+  const snap=await getDoc(doc(db,'payouts',id));
+  if(!snap.exists())throw new Error('找不到這筆發放');
+  const cur=snap.data()||{};
+  if(cur.status!=='paid')throw new Error(cur.status==='confirmed'?'已經確認過了':'此筆尚不可簽收');
+  const dispute=!!(opt&&opt.dispute);
+  if(dispute&&!String(opt.note||'').trim())throw new Error('金額有問題時請填說明');
+  const now=Date.now();
+  const patch={
+    status:dispute?'disputed':'confirmed',
+    confirmedAt:now,
+    confirmedAtTaipei:taipeiStamp(),
+    confirmUid:st.user?st.user.uid:'',
+    confirmMethod:String((opt&&opt.method)||(opt&&opt.spot?'spot-id':'self')).slice(0,20),
+    confirmNote:String((opt&&opt.note)||'').slice(0,80),
+    confirmUa:(typeof navigator!=='undefined'&&navigator.userAgent||'').slice(0,200),
+    updatedAt:now
+  };
+  const sig=opt&&opt.signature;
+  if(typeof sig==='string'&&sig.indexOf('data:image/')===0){
+    if(sig.length>700000)throw new Error('簽名圖太大，請再簽一次（簡單一點）');
+    patch.signature=sig;
+  }
+  await updateDoc(doc(db,'payouts',id),patch);
+  await writePayoutLog({
+    action:dispute?'dispute':'confirm',payoutId:id,day:cur.day,kind:cur.kind,
+    personId:cur.personId,amount:cur.amount,branchId:cur.branchId,
+    method:patch.confirmMethod,note:patch.confirmNote,spot:!!(opt&&opt.spot)
+  });
+  return true;
+}
+async function addPayoutAdjustment(id,input){
+  await refreshPayPerm();
+  if(!canFixLockedPay())throw new Error('需店長以上，或經店長授予「可修正已鎖金額」的幹部，才能新增調整');
+  if(!id)throw new Error('缺少紀錄');
+  const amt=Math.round(+(input&&input.amt||0));
+  const reason=String((input&&input.reason)||'').trim();
+  if(!amt)throw new Error('請填調整金額');
+  if(!reason)throw new Error('請填原因');
+  const snap=await getDoc(doc(db,'payouts',id));
+  if(!snap.exists())throw new Error('找不到這筆發放');
+  const cur=snap.data()||{};
+  const row={
+    amt,reason:reason.slice(0,80),
+    at:Date.now(),atTaipei:taipeiStamp(),
+    by:st.user?st.user.uid:'',
+    byName:(st.prof&&(st.prof.name||st.prof.staffId))||''
+  };
+  const ref=await addDoc(collection(db,'payouts',id,'adjustments'),row);
+  await updateDoc(doc(db,'payouts',id),{updatedAt:Date.now()});
+  await writePayoutLog({action:'adjust',payoutId:id,day:cur.day,kind:cur.kind,personId:cur.personId,amount:amt,reason,branchId:cur.branchId});
+  return ref.id;
+}
+async function reopenPayout(id){
+  await refreshPayPerm();
+  if(!canFixLockedPay())throw new Error('需店長以上，或經店長授予「可修正已鎖金額」的幹部，才能請對方再確認');
+  const snap=await getDoc(doc(db,'payouts',id));
+  if(!snap.exists())throw new Error('找不到這筆發放');
+  const cur=snap.data()||{};
+  if(cur.status!=='confirmed'&&cur.status!=='disputed')throw new Error('此狀態不能請再確認');
+  await updateDoc(doc(db,'payouts',id),{
+    status:'paid',
+    confirmedAt:null,confirmedAtTaipei:'',confirmUid:'',confirmNote:'',confirmMethod:'',signature:'',
+    reopenedAt:Date.now(),reopenedBy:st.user?st.user.uid:'',updatedAt:Date.now()
+  });
+  await writePayoutLog({action:'reopen',payoutId:id,day:cur.day,kind:cur.kind,personId:cur.personId,amount:cur.amount,branchId:cur.branchId});
+  return true;
+}
+
 window.publishGirlHist=publishGirlHist;
 window.publishGirlHistRange=publishGirlHistRange;
-window.Cloud={ver:"v12.32",llF,llDel,openLoginLogs,logout:()=>signOut(auth),togglePw,copyPw,resetPw,push,audit,openAccount,openStaff,createStaff,createRoomTabs,setRole,setBranch,setCadrePost,setDisabled,migrate,getUsers,getDayFields,loadMonthDaySnaps,changePw,status:()=>({...st,last:undefined}),auth,db,lv,isOps,canRoll,serverNow,syncServerTime,peekDay,tryDayRoll,markDayRollDone,followDayRoll,followDay,flushTo,setMyName,linkSocial,approveUser,writePunch,reviewPunch,askLeave,cancelLeave,decideLeave,canPunch:canPunchRole,prof:()=>st.prof,issueGuestToken,openGuestQr,reissueGuestQr,voidGuestQr,invalidateGuestTokens,extendGuestTokens,paintQrBtns,girlPageUrl,RL,recognizeSheet,updateSheetImport,queueSheetImport,getSheetImport,getSheetImportPhotos,saveImportArchive,listImportArchives,getImportArchive,updateImportReview,pushRoster:()=>{if(lv()>=2){if(typeof ensureRosterMap==='function')ensureRosterMap();if(typeof syncRosterNamesView==='function')syncRosterNamesView();const rec={names:J(S.rosterMap||S.rosterNames||{}),log:J(S.renameLog||[]),branches:J(S.branches||(typeof defaultBranches==='function'?defaultBranches():[])),at:Date.now(),by:st.user&&st.user.uid};st.last.roster=J(rec);ok(setDoc(doc(db,'config','roster'),rec))}},issueGirlBind,listGirlBinds,listGirlBindTokens,unbindGirl,revokeGirlDevices,markGirlLeft,restoreGirl,listGirlBindLogs,listSheetImports,deleteSheetImport,publishGirlHist,publishGirlHistRange};
+window.Cloud={ver:"v12.33",llF,llDel,openLoginLogs,logout:()=>signOut(auth),togglePw,copyPw,resetPw,push,audit,openAccount,openStaff,createStaff,createRoomTabs,setRole,setBranch,setCadrePost,setDisabled,migrate,getUsers,getDayFields,loadMonthDaySnaps,changePw,status:()=>({...st,last:undefined}),auth,db,lv,isOps,canRoll,serverNow,syncServerTime,peekDay,tryDayRoll,markDayRollDone,followDayRoll,followDay,flushTo,setMyName,linkSocial,approveUser,writePunch,reviewPunch,askLeave,cancelLeave,decideLeave,canPunch:canPunchRole,prof:()=>st.prof,issueGuestToken,openGuestQr,reissueGuestQr,voidGuestQr,invalidateGuestTokens,extendGuestTokens,paintQrBtns,girlPageUrl,RL,recognizeSheet,updateSheetImport,queueSheetImport,getSheetImport,getSheetImportPhotos,saveImportArchive,listImportArchives,getImportArchive,updateImportReview,pushRoster:()=>{if(lv()>=2){if(typeof ensureRosterMap==='function')ensureRosterMap();if(typeof syncRosterNamesView==='function')syncRosterNamesView();const rec={names:J(S.rosterMap||S.rosterNames||{}),log:J(S.renameLog||[]),branches:J(S.branches||(typeof defaultBranches==='function'?defaultBranches():[])),at:Date.now(),by:st.user&&st.user.uid};st.last.roster=J(rec);ok(setDoc(doc(db,'config','roster'),rec))}},issueGirlBind,listGirlBinds,listGirlBindTokens,unbindGirl,revokeGirlDevices,markGirlLeft,restoreGirl,listGirlBindLogs,listSheetImports,deleteSheetImport,publishGirlHist,publishGirlHistRange,getPayout,listPayouts,markPayoutPaid,confirmPayout,addPayoutAdjustment,reopenPayout,payoutDocId,myStaffId,setCanAdjustLockedPay,canFixLockedPay,refreshPayPerm};
 status();
