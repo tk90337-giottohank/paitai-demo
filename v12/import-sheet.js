@@ -736,6 +736,8 @@ async function uploadAndWatch(photos,opt){
     const recognized=!!(opt&&opt.recognized&&(opt.draft||ST.parsed||(job&&job.parsed)));
     const id=await Cloud.queueSheetImport({
       day:(job&&job.day)||ST.day||todayBiz(),
+      branchId:typeof currentBranch==='function'?currentBranch():'xindian',
+      branchName:typeof branchText==='function'?branchText(typeof currentBranch==='function'?currentBranch():'xindian'):'',
       status:recognized?'已辨識，待核對':'queued',
       note:recognized?'傳統排檯表照片，已自動辨識，待核對（雲端備份）':'傳統排檯表照片，待辨識（雲端備份）',
       files:(job&&job.files)||ST.files,

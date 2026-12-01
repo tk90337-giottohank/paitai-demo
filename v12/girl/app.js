@@ -1,3 +1,4 @@
+// v12.32 裝置綁定、當日坐台數；歷史／對帳僅幹部以上；離職解除
 // v12.27.1 主畫面 App 也先走 Google 彈窗；失敗顯示錯誤與版本
 // v12.31 小姐報班位置（分店開關／GPS 範圍；幹部代報班不受限）
 // v12.27 修正 iPhone Google 登入（具名 app redirect／persistence）；v12.26 報班頁獨立登入（具名 Firebase app girl）；v12.25 登出可達、店長職級；v12.24 報班頁跟主題色
@@ -9,8 +10,8 @@
 // v12.15 小姐報班（Google＋編號密碼；已取消 Apple）
 import {firebaseConfig} from '../firebase-config.js';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import {bootNamedApp,clearLegacyDefaultSession,authReady} from '../auth-scope.js?v=12.31';
-import {getAuth,connectAuthEmulator,signInWithEmailAndPassword,signOut,onAuthStateChanged,
+import {bootNamedApp,clearLegacyDefaultSession,authReady} from '../auth-scope.js?v=12.32';
+import {getAuth,connectAuthEmulator,signInWithEmailAndPassword,signOut,onAuthStateChanged,signInAnonymously,
   GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,updateProfile} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,connectFirestoreEmulator,doc,getDoc,setDoc,updateDoc,addDoc,collection,onSnapshot,query,where,runTransaction} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
@@ -26,7 +27,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const $=id=>document.getElementById(id);
 const isiOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const isStandalone=()=>window.matchMedia('(display-mode: standalone)').matches;
-const APP_VER='v12.31';
+const APP_VER='v12.32';
 const useRedirect=()=>false; // 主畫面 App 也先 popup
 let loginHold='';
 const KT_UID='PJGFBvQAUxSQQTdWgMLBsGwx7VN2';
@@ -63,7 +64,7 @@ const I18N={
   unverified:'未設定報班位置，此次報班標記為未驗證位置。',geoNeed:'請允許定位後再報班。',
   distLabel:'距離報班位置',allowR:'允許範圍',unverifiedTag:'未驗證位置',inRange:'已在報班範圍內',
   fail:'失敗：',net:'網路連不上，請稍後再試',bad:'編號或密碼錯誤',
-  lang:'語言'},
+  lang:'語言',bindWait:'正在綁定這支手機…',bindOk:'這支手機已綁定，之後打開本頁會直接進你的報班。',bindExpired:'這個綁定連結已過期，請請幹部重新產生。',bindUsed:'這個綁定連結已經用過，請請幹部重新產生。',bindMissing:'找不到這個綁定連結。',bindRevoked:'這個綁定已取消（可能已離職或換機）。請請幹部重新產生。',bindAnon:'裝置綁定尚未開啟，請改用 Google 或編號密碼，或請幹部處理。',bindNeedOut:'請先登出目前帳號，再用這支手機掃描綁定。',left:'此編號已離職／不做，無法報班。請找幹部辦理復職後再重新綁定手機。',boundTag:'本機已綁定'},
  vi:{brand:'Điểm danh',login:'Đăng nhập điểm danh',id:'Mã nhân viên',pw:'Mật khẩu',go:'Đăng nhập',google:'Đăng nhập bằng Google',apple:'Đăng nhập bằng Apple',or:'Hoặc dùng mã và mật khẩu',
   wait:'Tài khoản đã tạo, vui lòng chờ quản lý duyệt.',editName:'Đổi tên hiển thị',namePh:'Tên hiển thị',saveName:'Lưu tên',saved:'Đã cập nhật tên',
   out:'Đăng xuất',hello:'Xin chào, ',today:'Ngày làm việc',clock:'Bây giờ',on:'Điểm danh',off:'Hủy điểm danh',
@@ -89,7 +90,7 @@ const I18N={
   unverified:'Chưa đặt vị trí điểm danh; lần này được đánh dấu chưa xác minh vị trí.',geoNeed:'Hãy cho phép định vị rồi điểm danh.',
   distLabel:'Cách điểm điểm danh',allowR:'Phạm vi cho phép',unverifiedTag:'Chưa xác minh vị trí',inRange:'Trong phạm vi điểm danh',
   fail:'Lỗi: ',net:'Mất mạng, thử lại sau',bad:'Sai mã hoặc mật khẩu',
-  lang:'Ngôn ngữ'},
+  lang:'Ngôn ngữ',bindWait:'Đang gắn điện thoại này…',bindOk:'Đã gắn máy. Lần sau mở trang này sẽ vào điểm danh của bạn.',bindExpired:'Liên kết đã hết hạn, nhờ cán bộ tạo mã mới.',bindUsed:'Liên kết đã dùng rồi, nhờ cán bộ tạo mã mới.',bindMissing:'Không tìm thấy liên kết gắn máy.',bindRevoked:'Liên kết đã bị hủy (có thể đã nghỉ việc hoặc đổi máy). Nhờ cán bộ tạo mã mới.',bindAnon:'Chưa bật gắn máy, hãy dùng Google hoặc mã số.',bindNeedOut:'Hãy đăng xuất rồi quét lại bằng điện thoại này.',left:'Số này đã nghỉ việc, không điểm danh được. Nhờ cán bộ cho đi làm lại rồi gắn máy mới.',boundTag:'Máy này đã gắn'},
  en:{brand:'Hostess check-in',login:'Sign in to check in',id:'Staff or hostess number',pw:'Password',go:'Sign in',google:'Continue with Google',apple:'Continue with Apple',or:'Or use ID and password',
   wait:'Your account is waiting for a manager to approve.',editName:'Edit display name',namePh:'Display name',saveName:'Save name',saved:'Name updated',
   out:'Sign out',hello:'Hi, ',today:'Business day',clock:'Now',on:'Check in',off:'Cancel check-in',
@@ -115,7 +116,7 @@ const I18N={
   unverified:'No check-in location is set; this check-in is marked unverified.',geoNeed:'Please allow location access and try again.',
   distLabel:'Distance',allowR:'Allowed radius',unverifiedTag:'Location unverified',inRange:'Inside check-in area',
   fail:'Failed: ',net:'Network error, please try again',bad:'Wrong ID or password',
-  lang:'Language'},
+  lang:'Language',bindWait:'Binding this phone…',bindOk:'This phone is bound. Opening this page will take you straight to check-in.',bindExpired:'This bind link has expired. Ask a supervisor for a new one.',bindUsed:'This bind link was already used. Ask a supervisor for a new one.',bindMissing:'Bind link not found.',bindRevoked:'This bind was cancelled. Ask a supervisor for a new one.',bindAnon:'Device binding is not enabled. Use Google or your ID and password.',bindNeedOut:'Please sign out first, then scan on this phone.',left:'This number has left and cannot check in. Ask a supervisor to restore, then bind a new phone.',boundTag:'This device is bound'},
  th:{brand:'เช็กอินพนักงาน',login:'เข้าสู่ระบบเพื่อเช็กอิน',id:'รหัสพนักงาน',pw:'รหัสผ่าน',go:'เข้าสู่ระบบ',google:'เข้าสู่ระบบด้วย Google',apple:'เข้าสู่ระบบด้วย Apple',or:'หรือใช้รหัสและรหัสผ่าน',
   wait:'บัญชีถูกสร้างแล้ว รอผู้จัดการอนุมัติ',editName:'แก้ชื่อที่แสดง',namePh:'ชื่อที่แสดง',saveName:'บันทึกชื่อ',saved:'อัปเดตชื่อแล้ว',
   out:'ออกจากระบบ',hello:'สวัสดี ',today:'วันทำการ',clock:'ตอนนี้',on:'เช็กอิน',off:'ยกเลิกเช็กอิน',
@@ -141,7 +142,7 @@ const I18N={
   unverified:'ยังไม่ได้ตั้งตำแหน่งเช็กอิน รายการนี้จะถูกทำเครื่องหมายว่ายังไม่ตรวจตำแหน่ง',geoNeed:'กรุณาอนุญาตการระบุตำแหน่งแล้วลองใหม่',
   distLabel:'ระยะ',allowR:'รัศมีที่อนุญาต',unverifiedTag:'ยังไม่ตรวจตำแหน่ง',inRange:'อยู่ในระยะเช็กอิน',
   fail:'ล้มเหลว: ',net:'เน็ตมีปัญหา ลองใหม่',bad:'รหัสหรือรหัสผ่านผิด',
-  lang:'ภาษา'}
+  lang:'ภาษา',bindWait:'กำลังผูกโทรศัพท์นี้…',bindOk:'ผูกเครื่องแล้ว ครั้งหน้าเปิดหน้านี้จะเข้าเช็กอินทันที',bindExpired:'ลิงก์หมดอายุแล้ว ให้หัวหน้าสร้างใหม่',bindUsed:'ลิงก์นี้ใช้ไปแล้ว ให้หัวหน้าสร้างใหม่',bindMissing:'ไม่พบลิงก์ผูกเครื่อง',bindRevoked:'การผูกถูกยกเลิก ให้หัวหน้าสร้างใหม่',bindAnon:'ยังไม่เปิดการผูกเครื่อง ใช้ Google หรือรหัส',bindNeedOut:'ให้ออกจากระบบก่อน แล้วสแกนด้วยโทรศัพท์นี้',left:'หมายเลขนี้ลาออกแล้ว เช็กอินไม่ได้ ให้หัวหน้าคืนสถานะแล้วผูกเครื่องใหม่',boundTag:'เครื่องนี้ผูกแล้ว'}
 };
 const LANGS=[['zh','中文'],['vi','Tiếng Việt'],['en','English'],['th','ไทย']];
 function detectLang(){return 'zh'}
@@ -155,7 +156,60 @@ const bizDay=ts=>dkey((ts??Date.now())-cutM()*60000);
 const hm=ts=>new Date(ts).toLocaleTimeString('zh-TW',{hour12:false,hour:'2-digit',minute:'2-digit'});
 
 function girlIdOf(p){return String((p&&(p.girlId||(/^\d{1,3}$/.test(String(p.staffId||''))?p.staffId:'')))||'').trim()}
+function bindParam(){try{return (new URLSearchParams(location.search).get('bind')||'').trim()}catch(e){return ''}}
+function clearBindParam(){try{history.replaceState({},'',location.pathname+(location.hash||''))}catch(e){}}
+function bindErr(e){
+  const m=String((e&&e.message)||e||'');
+  const c=String((e&&e.code)||'');
+  if(m==='bind-expired'||m.indexOf('expired')>=0)return T('bindExpired');
+  if(m==='bind-used')return T('bindUsed');
+  if(m==='bind-missing')return T('bindMissing');
+  if(m==='bind-revoked'||m==='bind-left')return T('bindRevoked');
+  if(c==='auth/operation-not-allowed')return T('bindAnon');
+  if(m==='bind-none')return T('bindRevoked');
+  return T('fail')+(c||m);
+}
+function taipeiStamp(){return new Date().toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})}
+async function claimBind(u,token){
+  const ref=doc(db,'girlBindTokens',token);
+  const snap=await getDoc(ref);
+  if(!snap.exists())throw new Error('bind-missing');
+  const t0=snap.data()||{};
+  if(t0.revoked)throw new Error('bind-revoked');
+  if(t0.used)throw new Error('bind-used');
+  if(+t0.expiresAtMs<Date.now())throw new Error('bind-expired');
+  const girlId=String(t0.girlId||'');
+  const branchId=String(t0.branchId||'xindian');
+  const name=String(t0.name||girlId);
+  await runTransaction(db,async tr=>{
+    const fresh=await tr.get(ref);
+    if(!fresh.exists())throw new Error('bind-missing');
+    const d=fresh.data()||{};
+    if(d.revoked)throw new Error('bind-revoked');
+    if(d.used)throw new Error('bind-used');
+    if(+d.expiresAtMs<Date.now())throw new Error('bind-expired');
+    tr.update(ref,{used:true,usedAt:Date.now(),usedBy:u.uid});
+    tr.set(doc(db,'girlBinds',u.uid),{
+      uid:u.uid,girlId,branchId,name,token,boundAt:Date.now(),atTaipei:taipeiStamp(),
+      ua:(navigator.userAgent||'').slice(0,400),
+      platform:/iPhone|iPad/.test(navigator.userAgent)?'ios':(/Android/.test(navigator.userAgent)?'android':'other'),
+      disabled:false
+    });
+    tr.set(doc(db,'users',u.uid),{
+      staffId:girlId,girlId,branchId,name,role:'小姐',rank:1,disabled:false,gone:false,
+      bind:true,boundAt:Date.now(),createdAt:Date.now(),provider:'anonymous',email:''
+    });
+  });
+  try{
+    await addDoc(collection(db,'girlBindLog'),{
+      at:Date.now(),atTaipei:taipeiStamp(),action:'bind',girlId,branchId,name,tokenId:token,uid:u.uid,
+      ua:(navigator.userAgent||'').slice(0,200)
+    });
+  }catch(e){}
+  clearBindParam();
+}
 function isStaff(p){const r=p&&p.role;return r==='少爺'||r==='幹部'||r==='經理'||r==='店長'||r==='老闆'||r==='特殊'}
+function isCadre(p){const r=p&&p.role;return r==='幹部'||r==='經理'||r==='店長'||r==='老闆'||r==='特殊'}
 function canUseGirlPage(p){return !!(p&&(p.role==='小姐'||p.role==='pending'||isStaff(p)))}
 function wrongRoleCopy(p){const r=(p&&p.role)||'';const room=String((p&&p.room)||String((p&&p.staffId)||'').replace(/^room-?/i,'')||'');if(r==='room')return{zh:'此裝置目前以「'+(room||'?')+' 包廂平板」登入。小姐報班請先登出，再改用小姐帳號。',vi:'Thiết bị này đang đăng nhập tài khoản máy tính bảng phòng '+(room||'?')+'. Để điểm danh, hãy đăng xuất rồi dùng tài khoản tiếp viên.'};const who=esc((p&&(p.name||p.staffId))||r||'');return{zh:'此裝置目前登入的不是小姐或幹部帳號（'+who+'）。小姐報班請先登出，再改用小姐帳號。',vi:'Thiết bị này đang đăng nhập tài khoản không phải tiếp viên hoặc cán bộ. Hãy đăng xuất rồi dùng tài khoản tiếp viên.'}}
 
@@ -237,6 +291,17 @@ async function social(kind){
 
 async function ensurePending(u){
   if(isKtGoogle(u)&&u.uid!==KT_UID)throw new Error('kt-google-must-link');
+  if(u.isAnonymous){
+    const s=await getDoc(doc(db,'users',u.uid));
+    if(s.exists()){
+      const p=s.data()||{};
+      if(p.disabled||p.gone)throw new Error(p.gone||p.bind?'bind-left':'bind-revoked');
+      return p;
+    }
+    const b=await getDoc(doc(db,'girlBinds',u.uid));
+    if(b.exists()&&b.data().disabled!=true)return {staffId:b.data().girlId,girlId:b.data().girlId,branchId:b.data().branchId,name:b.data().name||b.data().girlId,role:'小姐',rank:1,bind:true};
+    throw new Error('bind-none');
+  }
   const s=await getDoc(doc(db,'users',u.uid));
   if(s.exists())return s.data();
   const name=(u.displayName||(u.email||'').split('@')[0]||'新朋友').slice(0,40);
@@ -268,17 +333,42 @@ onAuthStateChanged(auth,async u=>{
         }
       }
     }catch(e){}
+    const tok=bindParam();
+    if(tok){
+      loginUI(T('bindWait'));
+      try{await signInAnonymously(auth)}catch(e){loginUI(bindErr(e))}
+      return;
+    }
     loginUI();draw();return
   }
   loginHold='';
   if(isKtGoogle(u)&&u.uid!==KT_UID){loginHold='這個 Google 帳號應與 kt（冠廷）合併。請先用 kt 編號密碼登入主系統，再按「綁定 Google」。';await signOut(auth);loginUI(loginHold);return}
+  const tok=bindParam();
+  if(tok){
+    if(!u.isAnonymous){
+      loginUI(T('bindNeedOut'));
+      return;
+    }
+    try{
+      loginUI(T('bindWait'));
+      await claimBind(u,tok);
+    }catch(e){
+      loginUI(bindErr(e));
+      try{await signOut(auth)}catch(_){}
+      return;
+    }
+  }
   let p=null;
-  try{p=await ensurePending(u)}catch(e){loginHold=String(e&&e.message||'').includes('kt-google-must-link')?'這個 Google 帳號應與 kt（冠廷）合併。請先用 kt 編號密碼登入主系統，再按「綁定 Google」。':(T('fail')+(e.code||e.message||''));await signOut(auth);loginUI(loginHold);return}
+  try{p=await ensurePending(u)}catch(e){
+    const kt=String(e&&e.message||'').includes('kt-google-must-link');
+    loginHold=kt?'這個 Google 帳號應與 kt（冠廷）合併。請先用 kt 編號密碼登入主系統，再按「綁定 Google」。':bindErr(e);
+    await signOut(auth);loginUI(loginHold);return
+  }
   if(!p){await signOut(auth);loginUI(T('needLogin'));return}
-  if(p.disabled){G.prof=p;drawDisabled();return}
+  if(p.disabled||p.gone){G.prof=p;drawDisabled(p.gone||p.bind);return}
   // 絕不離開報班頁（即使本機已登入房間平板或帶著 ?t= 客人 QR 參數）
   if(!canUseGirlPage(p)){loginUI('',p);draw();return}
-  G.prof=p;G.staffMode=isStaff(p);
+  G.prof=p;G.staffMode=isCadre(p);
   $('ov').style.display=p.role==='pending'?'flex':'none';
   subs();draw();
 });
@@ -315,11 +405,20 @@ function subMine(){
   if(!id||!G.prof||G.prof.role==='pending')return;
   const f=e=>console.warn(e);
   mineUnsub.push(onSnapshot(doc(db,'girlCheckin',day+'_'+id),s=>{G.checkin=s.exists()?s.data():null;draw(true)},f));
-  mineUnsub.push(onSnapshot(query(collection(db,'girlHist'),where('girlId','==',id)),qs=>{
-    const L=[];qs.forEach(d=>L.push({id:d.id,...d.data()}));
-    L.sort((a,b)=>String(b.day||'').localeCompare(String(a.day||'')));
-    G.hist=L;draw(true);
+  // 小姐只能看自己當日台數（規則也擋歷史文件；不可用 girlId 查整段歷史）
+  mineUnsub.push(onSnapshot(doc(db,'girlHist',day+'_'+id),s=>{
+    const rec=s.exists()?s.data():null;
+    G.hist=rec?[{id:s.id,...rec}]:[];
+    draw(true);
   },f));
+  try{
+    if(G.user&&G.user.isAnonymous){
+      updateDoc(doc(db,'girlBinds',G.user.uid),{
+        lastSeen:Date.now(),lastAtTaipei:new Date().toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false}),
+        lastUa:(navigator.userAgent||'').slice(0,200)
+      }).catch(()=>{});
+    }
+  }catch(e){}
 }
 
 async function setName(){
@@ -369,10 +468,11 @@ function getPosition(){
 }
 
 async function punch(on,forId){
-  const staff=isStaff(G.prof);
+  const staff=isCadre(G.prof);
   const g=staff?(G.roster||[]).find(x=>String(x.id)===String(forId||G.pickId)) : G.prof;
   const id=staff?String(forId||G.pickId||'').trim():girlIdOf(G.prof);
   if(!id){G.msg=staff?T('pickFirst'):T('noLink');G.msgVi='';draw();return}
+  if(!staff&&G.prof&&(G.prof.gone||G.prof.disabled)){G.msg=T('left');G.msgVi=(I18N.vi&&I18N.vi.left)||'';draw();return}
   const day=bizDay(Date.now());
   G.day=day;
   const bid=(G.prof&&G.prof.branchId)||'xindian';
@@ -426,14 +526,15 @@ async function punch(on,forId){
   draw();
 }
 
-function drawDisabled(){
+function drawDisabled(left){
   langsBar();
   $('brand').textContent=T('brand');
   $('who').textContent=(G.prof&&G.prof.name)||'';
   $('ov').style.display='flex';
   $('main').innerHTML='';
-  $('ov').innerHTML=`<div class=box><h2>${T('disabled')}</h2>
-    <p class=hint>請找幹部或老闆處理。你仍可登出後改用其他帳號。<span class=vi>Hãy nhờ cán bộ hoặc chủ quán. Bạn vẫn có thể đăng xuất rồi dùng tài khoản khác.</span></p>
+  const title=left?T('left'):T('disabled');
+  const hint=left?('<p class=hint>'+T('left')+'<span class=vi>'+esc((I18N.vi&&I18N.vi.left)||'')+'</span></p>'):'<p class=hint>請找幹部或老闆處理。你仍可登出後改用其他帳號。<span class=vi>Hãy nhờ cán bộ hoặc chủ quán. Bạn vẫn có thể đăng xuất rồi dùng tài khoản khác.</span></p>';
+  $('ov').innerHTML=`<div class=box><h2>${esc(title)}</h2>${hint}
     <button class="btn s" id=nOut type=button>${T('out')}</button></div>`;
   $('nOut').onclick=()=>{if(confirm('確定登出？'))signOut(auth)};
 }
@@ -442,7 +543,7 @@ function draw(){
   $('brand').textContent=T('brand');
   const p=G.prof;
   if(!p){$('main').innerHTML='';$('who').textContent='';return}
-  $('who').textContent=(p.name||'')+(p.role==='pending'?' · '+T('pending'):(girlIdOf(p)?' · '+girlIdOf(p):''));
+  $('who').textContent=(p.name||'')+(p.role==='pending'?' · '+T('pending'):(girlIdOf(p)?' · '+girlIdOf(p):''))+(p.bind?' · '+T('boundTag'):'');
   if(p.role==='pending'){
     $('ov').style.display='flex';
     $('ov').innerHTML=`<div class=box><h2>${T('pending')}</h2><p class=hint>${T('wait')}</p>
@@ -454,14 +555,14 @@ function draw(){
     return;
   }
   $('ov').style.display='none';
-  if(isStaff(G.prof)){drawStaff();return}
+  if(isCadre(G.prof)){drawStaff();return}
+  if(isStaff(G.prof)&&!girlIdOf(p)){loginUI('',p);return}
   const day=G.day||bizDay(Date.now());
   const on=!!(G.checkin&&G.checkin.on);
   const hold=!!(G.checkin&&G.checkin.review==='需幹部處理'&&G.checkin.cancelReq&&!G.checkin.on===false?false:G.checkin&&G.checkin.review==='需幹部處理');
   // hold if review flag set after cancel attempt
   const blocked=!!(G.checkin&&G.checkin.review==='需幹部處理');
-  const todayH=G.hist.find(h=>h.day===day);
-  const past=G.hist.filter(h=>h.day!==day).slice(0,14);
+  const todayH=(G.hist||[]).find(h=>h.day===day)||((G.hist||[])[0]&&(G.hist[0].day===day||!G.hist[0].day)?G.hist[0]:null);
   const plc=placesOfBranch((p.branchId)||'xindian');
   const closed=plc.open===false;
   const geoNote=G.checkin&&G.checkin.geoStatus==='unverified'?T('unverifiedTag'):(G.checkin&&G.checkin.geoStatus==='ok'&&G.checkin.distM!=null?T('inRange')+' · '+Math.round(G.checkin.distM)+' m':'');
@@ -479,13 +580,7 @@ function draw(){
     </div>
     <div class=card>
       <h2>${T('myTai')}（${esc(day)}）</h2>
-      ${todayH?`<div class=row><span>${T('tai')}</span><b>${+todayH.tai||0}</b></div>
-        <div class=row><span>${T('priv')}</span><b>${+todayH.priv||0}</b></div>
-        <div class=row><span>${T('order')}</span><b>${+todayH.order||0}</b></div>`:`<p class=hint>${T('noTai')}</p>`}
-    </div>
-    <div class=card>
-      <h2>${T('hist')}</h2>
-      ${past.length?past.map(h=>`<div class=row><span>${esc(h.day)}</span><span>${T('tai')} ${+h.tai||0} · ${T('priv')} ${+h.priv||0}</span></div>`).join(''):`<p class=hint>${T('empty')}</p>`}
+      ${todayH?`<div class=row><span>${T('tai')}</span><b>${+todayH.tai||0}</b></div>`:`<p class=hint>${T('noTai')}</p>`}
     </div>
     <div class=bar>
       <button type=button id=bName>${T('editName')}</button>

@@ -13,8 +13,8 @@
 // v12 雲端同步層：Firebase Auth（員工編號＋密碼）＋ Firestore 即時同步
 import {firebaseConfig} from './firebase-config.js';
 import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import {bootNamedApp,clearLegacyDefaultSession,authReady} from './auth-scope.js?v=12.31';
-import {recognizeSheetPhotos} from './recognize-sheet.js?v=12.31';
+import {bootNamedApp,clearLegacyDefaultSession,authReady} from './auth-scope.js?v=12.32';
+import {recognizeSheetPhotos} from './recognize-sheet.js?v=12.32';
 import {getAuth,connectAuthEmulator,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,onAuthStateChanged,updatePassword,updateProfile,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,linkWithPopup,linkWithRedirect} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {where,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,connectFirestoreEmulator,doc,collection,onSnapshot,setDoc,deleteDoc,getDoc,writeBatch,addDoc,query,orderBy,limit,updateDoc,onSnapshotsInSync,serverTimestamp,getDocs,runTransaction} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 const EMU=/[?&]emu=1/.test(location.search);
@@ -109,7 +109,7 @@ function flush(){st.timer=null;if(!st.user||st.inited!==true||!isOps()){status()
 function audit(m){if(!st.user||TVMODE||!isOps()||st.inited!==true)return;addDoc(collection(db,'audit'),{uid:st.user.uid,name:st.prof.name,role:RL(st.prof.role),t:Date.now(),msg:String(m).slice(0,500)}).catch(()=>{})}
 // ---- 登入畫面 ----
 const ov=document.createElement('div');ov.id='fbLogin';ov.className='fb-login';ov.style.cssText='position:fixed;inset:0;z-index:9999;display:none;overflow:auto;padding:24px;font-size:17px';document.body.appendChild(ov);
-const APP_VER='v12.31';
+const APP_VER='v12.32';
 function isiOS(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
 function isStandalone(){return !!(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone)}
 function useRedirect(){return false} // 主畫面 App 也先走 popup；只有彈窗被擋才退回 redirect
@@ -688,21 +688,94 @@ function subGirlCheckin(){
     applyGirlCheckins(qs.docs.map(d=>({id:d.id,...d.data()})));
   },fail));
 }
+function dayStartMs(day){
+  const m=String(day||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(!m)return 0;
+  const n=Date.parse(m[1]+'-'+m[2]+'-'+m[3]+'T07:10:00+08:00');
+  return Number.isFinite(n)?n:0;
+}
+function compactSessionRow(e,id){
+  const tm=e&&(e.tm||e.start||e.t||e.beg);
+  const end=e&&(e.end||e.endedAt||e.fin||e.endTm);
+  const fmt=v=>{
+    if(v==null||v==='')return '';
+    if(typeof v==='number'||/^\d{11,}$/.test(String(v))){
+      try{return new Date(+v).toLocaleTimeString('zh-TW',{hour12:false,hour:'2-digit',minute:'2-digit'})}catch(err){return String(v)}
+    }
+    const s=String(v);const m=s.match(/(\d{1,2}:\d{2})/);return m?m[1]:s;
+  };
+  return {
+    room:(e&&(e.room||e.rm))||'',
+    start:fmt(tm),end:fmt(end),
+    ended:!!(e&&(e.ended||e.end||e.fin)),
+    ban:(e&&(e.ban||e.seq||e.mark))||'',
+    priv:!!(e&&(e.priv||(Array.isArray(e.privs)&&e.privs.includes(id)))),
+    why:(e&&(e.why||e.reason))||''
+  };
+}
+function sessionRowsForGirl(day,id){
+  let rows=[];
+  try{if(typeof sheetRows==='function')rows=(sheetRows(day)||[]).filter(r=>r&&(r.girls||[]).includes(id))}catch(e){}
+  if(!rows.length)rows=(S.sheetLog||[]).filter(e=>e&&e.day==day&&(e.girls||[]).includes(id));
+  if((!rows.length||day!==S.openDay)&&S.hist&&S.hist[day]&&Array.isArray(S.hist[day].rows)){
+    const hr=S.hist[day].rows.filter(r=>r&&(r.girls||[]).includes(id));
+    if(hr.length)rows=hr;
+  }
+  return rows.map(e=>compactSessionRow(e,id));
+}
 function girlDayStats(day,id){
-  const tai=(S.taiLog||[]).filter(e=>e&&e.day==day&&e.girl==id);
-  const rows=(S.sheetLog||[]).filter(e=>e&&e.day==day&&(e.girls||[]).includes(id));
-  const priv=tai.filter(e=>e.priv).length;
-  const order=(S.orderBonus||[]).filter(e=>e&&e.girl==id&&(e.day==day||(typeof bizDay==='function'&&bizDay(e.t)==day))).length;
-  return {day,girlId:id,name:(typeof G==='function'&&G(id)&&G(id).name)||id,tai:tai.reduce((a,e)=>a+(+e.tai||1),0)||rows.length,priv,order,sessions:rows.length,updatedAt:Date.now()};
+  const sessions=sessionRowsForGirl(day,id);
+  let tai=0,priv=0,order=0;
+  try{
+    if(S.openDay===day&&typeof girlDay==='function'){
+      const r=girlDay(id,day);
+      tai=+(r&&r.tai)||0;priv=+(r&&r.priv)||0;order=+(r&&(r.obN||r.order))||0;
+    }else{
+      const rec=(S.hist||{})[day];
+      const g=rec&&rec.girls&&rec.girls[id];
+      if(g){tai=+g.tai||0;priv=+g.priv||0;order=+(g.order||g.obN||0)}
+      else if(typeof girlDay==='function'){
+        const r=girlDay(id,day);
+        tai=+(r&&r.tai)||0;priv=+(r&&r.priv)||0;order=+(r&&(r.obN||r.order))||0;
+      }else{
+        const tlog=(S.taiLog||[]).filter(e=>e&&e.day==day&&e.girl==id);
+        const srows=(S.sheetLog||[]).filter(e=>e&&e.day==day&&(e.girls||[]).includes(id));
+        priv=tlog.filter(e=>e.priv).length;
+        order=(S.orderBonus||[]).filter(e=>e&&e.girl==id&&(e.day==day||(typeof bizDay==='function'&&bizDay(e.t)==day))).length;
+        tai=tlog.reduce((a,e)=>a+(+e.tai||1),0)||srows.length;
+      }
+    }
+  }catch(e){}
+  if(!tai&&sessions.length)tai=sessions.length;
+  const g=(typeof G==='function'&&G(id))||{id};
+  const name=(typeof gNick==='function'?gNick(g):(g&&(g.name||g.nm))||id);
+  const branchId=(typeof branchOf==='function'&&g&&branchOf(g))||(typeof currentBranch==='function'?currentBranch():'');
+  return {day,girlId:id,name,tai,priv,order,sessions:sessions.length,rows:sessions,branchId,dayStartMs:dayStartMs(day),updatedAt:Date.now()};
+}
+function idsForGirlHist(day){
+  const ids=new Set();
+  (S.checkin[day]||[]).forEach(c=>{if(c&&c.id)ids.add(c.id)});
+  Object.keys(((S.att||{})[day])||{}).forEach(id=>ids.add(id));
+  if(day===(S.openDay||'')&&typeof girlsHere==='function')girlsHere().forEach(g=>{if(g&&g.on)ids.add(g.id)});
+  const rec=(S.hist||{})[day];
+  if(rec&&rec.girls)Object.keys(rec.girls).forEach(id=>ids.add(id));
+  if(rec&&Array.isArray(rec.rows))rec.rows.forEach(r=>(r.girls||[]).forEach(id=>ids.add(id)));
+  try{if(typeof sheetRows==='function')(sheetRows(day)||[]).forEach(r=>(r.girls||[]).forEach(id=>ids.add(id)))}catch(e){}
+  (S.sheetLog||[]).filter(e=>e&&e.day==day).forEach(e=>(e.girls||[]).forEach(id=>ids.add(id)));
+  return ids;
 }
 function publishGirlHist(day){
   if(!isOps()||!day)return;
-  const ids=new Set([...(S.checkin[day]||[]).map(c=>c.id),...Object.keys((S.att||{})[day]||{})]);
-  (typeof girlsHere==='function'?girlsHere():(S.girls||[])).forEach(g=>{if(g&&g.on)ids.add(g.id)});
-  ids.forEach(id=>{
+  idsForGirlHist(day).forEach(id=>{
     const rec=girlDayStats(day,id);
     ok(setDoc(doc(db,'girlHist',day+'_'+id),rec,{merge:true}));
   });
+}
+function publishGirlHistRange(month){
+  if(!isOps()||!month)return;
+  const days=new Set(Object.keys(S.hist||{}).filter(d=>String(d).startsWith(month)));
+  if(S.openDay&&String(S.openDay).startsWith(month))days.add(S.openDay);
+  days.forEach(d=>publishGirlHist(d));
 }
 function subHr(){
   if(!isOps())return;
@@ -966,6 +1039,8 @@ async function queueSheetImport(meta,photos){
     marks:meta&&meta.marks||0,
     note:(meta&&meta.note)||'傳統排檯表照片，待辨識',
     files:(meta&&meta.files||[]).map(f=>({name:f.name,size:f.size,type:f.type})),
+    branchId:(meta&&meta.branchId)||(typeof currentBranch==='function'?currentBranch():'xindian'),
+    branchName:(meta&&meta.branchName)||(typeof branchText==='function'?branchText((meta&&meta.branchId)||(typeof currentBranch==='function'?currentBranch():'xindian')):''),
     driveSynced:false
   };
   const ref=await addDoc(collection(db,'sheetImports'),rec);
@@ -1053,6 +1128,8 @@ async function saveImportArchive(rec){
     stat:clean.stat&&typeof clean.stat==='object'?clean.stat:{},
     sessions:+clean.sessions||0,
     marks:+clean.marks||0,
+    branchId:clean.branchId||(typeof currentBranch==='function'?currentBranch():'xindian'),
+    branchName:clean.branchName||(typeof branchText==='function'?branchText(clean.branchId||(typeof currentBranch==='function'?currentBranch():'xindian')):''),
     aiModel:String(clean.aiModel||clean.model||''),
     aiRaw:clean.aiRaw&&typeof clean.aiRaw==='object'?clean.aiRaw:(()=>{try{return JSON.parse(clean.aiRaw||'null')}catch(e){return clean.aiRaw||null}})(),
     status:'待校對',
@@ -1093,5 +1170,218 @@ async function updateImportReview(id,patch){
   await updateDoc(doc(db,'importArchive',id),upd);
 }
 
-window.Cloud={ver:"v12.31",llF,llDel,openLoginLogs,logout:()=>signOut(auth),togglePw,copyPw,resetPw,push,audit,openAccount,openStaff,createStaff,createRoomTabs,setRole,setBranch,setCadrePost,setDisabled,migrate,getUsers,getDayFields,loadMonthDaySnaps,changePw,status:()=>({...st,last:undefined}),auth,db,lv,isOps,canRoll,serverNow,syncServerTime,peekDay,tryDayRoll,markDayRollDone,followDayRoll,followDay,flushTo,setMyName,linkSocial,approveUser,writePunch,reviewPunch,askLeave,cancelLeave,decideLeave,canPunch:canPunchRole,prof:()=>st.prof,issueGuestToken,openGuestQr,reissueGuestQr,voidGuestQr,invalidateGuestTokens,extendGuestTokens,paintQrBtns,girlPageUrl,RL,recognizeSheet,updateSheetImport,queueSheetImport,getSheetImport,getSheetImportPhotos,saveImportArchive,listImportArchives,getImportArchive,updateImportReview,pushRoster:()=>{if(lv()>=2){if(typeof ensureRosterMap==='function')ensureRosterMap();if(typeof syncRosterNamesView==='function')syncRosterNamesView();const rec={names:J(S.rosterMap||S.rosterNames||{}),log:J(S.renameLog||[]),branches:J(S.branches||(typeof defaultBranches==='function'?defaultBranches():[])),at:Date.now(),by:st.user&&st.user.uid};st.last.roster=J(rec);ok(setDoc(doc(db,'config','roster'),rec))}}};
+
+function taipeiStamp(){return new Date().toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})}
+function bindTokenId(){
+  const a=new Uint8Array(24);
+  (crypto.getRandomValues?crypto.getRandomValues(a):a.forEach((_,i)=>a[i]=Math.floor(Math.random()*256)));
+  return Array.from(a,b=>b.toString(16).padStart(2,'0')).join('');
+}
+function girlBindPageUrl(token){
+  const base=typeof girlPageUrl==='function'?girlPageUrl():'';
+  return String(base||'').replace(/\?.*$/,'').replace(/\/?$/,'/')+'?bind='+encodeURIComponent(token);
+}
+async function issueGirlBind(girlId){
+  if(lv()<2)throw new Error('需幹部以上才能產生綁定');
+  const id=String(girlId||'').trim();
+  if(!id)throw new Error('請選擇小姐編號');
+  const bid=typeof currentBranch==='function'?currentBranch():'xindian';
+  const g=(typeof G==='function'&&G(id))||(typeof girlsHere==='function'&&girlsHere().find(x=>String(x.id)===id));
+  if(g&&g.gone)throw new Error('這位小姐已離職，請先復職再產生新的綁定 QR');
+  if(g&&typeof branchOf==='function'&&branchOf(g)&&branchOf(g)!==bid)throw new Error('只能為目前分店的小姐產生綁定');
+  const name=(g&&(typeof gNick==='function'?gNick(g):(g.name||g.nm)))||id;
+  const token=bindTokenId();
+  const expiresAtMs=Date.now()+30*60*1000;
+  const rec={
+    girlId:id,branchId:bid,name,token,expiresAtMs,used:false,revoked:false,
+    createdAt:Date.now(),atTaipei:taipeiStamp(),
+    by:st.user?st.user.uid:'',byName:(st.prof&&(st.prof.name||st.prof.staffId))||''
+  };
+  await setDoc(doc(db,'girlBindTokens',token),rec);
+  await addDoc(collection(db,'girlBindLog'),{
+    at:Date.now(),atTaipei:taipeiStamp(),action:'issue',girlId:id,branchId:bid,name,
+    tokenId:token,by:rec.by,byName:rec.byName
+  });
+  return Object.assign({id:token,url:girlBindPageUrl(token)},rec);
+}
+async function listGirlBinds(branchId){
+  if(lv()<2)return [];
+  const qs=await getDocs(collection(db,'girlBinds'));
+  let rows=qs.docs.map(d=>Object.assign({id:d.id},d.data()));
+  if(branchId)rows=rows.filter(r=>!r.branchId||r.branchId===branchId);
+  rows.sort((a,b)=>(b.boundAt||0)-(a.boundAt||0));
+  return rows;
+}
+async function listGirlBindTokens(branchId){
+  if(lv()<2)return [];
+  const qs=await getDocs(collection(db,'girlBindTokens'));
+  let rows=qs.docs.map(d=>Object.assign({id:d.id},d.data()));
+  if(branchId)rows=rows.filter(r=>!r.branchId||r.branchId===branchId);
+  rows.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  return rows.slice(0,80);
+}
+async function unbindGirl(uid,note){
+  if(lv()<2)throw new Error('需幹部以上才能解除綁定');
+  if(!uid)throw new Error('缺少裝置');
+  const ref=doc(db,'girlBinds',uid);
+  const snap=await getDoc(ref);
+  if(!snap.exists())throw new Error('找不到這筆綁定');
+  const b=snap.data()||{};
+  const patch={
+    disabled:true,unboundAt:Date.now(),unboundBy:st.user?st.user.uid:'',
+    unboundByName:(st.prof&&(st.prof.name||st.prof.staffId))||'',unboundNote:note||'staff-unbind'
+  };
+  await updateDoc(ref,patch);
+  try{
+    const u=await getDoc(doc(db,'users',uid));
+    if(u.exists()&&(u.data().bind||u.data().role==='小姐')){
+      const upd={disabled:true};
+      if(note==='leave')upd.gone=true;
+      await updateDoc(doc(db,'users',uid),upd);
+    }
+  }catch(e){}
+  await addDoc(collection(db,'girlBindLog'),{
+    at:Date.now(),atTaipei:taipeiStamp(),action:note==='leave'?'leave-unbind':'unbind',
+    girlId:b.girlId||'',branchId:b.branchId||'',name:b.name||'',tokenId:b.token||'',
+    uid,by:patch.unboundBy,byName:patch.unboundByName
+  });
+}
+async function revokeUnusedTokens(girlId,branchId,reason){
+  if(lv()<2)return 0;
+  const qs=await getDocs(collection(db,'girlBindTokens'));
+  let n=0;
+  for(const d of qs.docs){
+    const t=d.data()||{};
+    if(String(t.girlId)!==String(girlId))continue;
+    if(branchId&&t.branchId&&t.branchId!==branchId)continue;
+    if(t.used||t.revoked)continue;
+    await updateDoc(d.ref,{revoked:true,revokedAt:Date.now(),revokedBy:st.user?st.user.uid:'',revokeReason:reason||'revoke'});
+    n++;
+  }
+  return n;
+}
+async function disableGirlUsers(girlId,branchId,asLeave){
+  if(lv()<2)return 0;
+  const qs=await getDocs(collection(db,'users'));
+  let n=0;
+  for(const d of qs.docs){
+    const u=d.data()||{};
+    if(u.role!=='小姐')continue;
+    const gid=String(u.girlId||(/^\d{1,3}$/.test(String(u.staffId||''))?u.staffId:''));
+    if(gid!==String(girlId))continue;
+    if(branchId&&u.branchId&&u.branchId!==branchId)continue;
+    const upd={disabled:true};
+    if(asLeave)upd.gone=true;
+    await updateDoc(d.ref,upd);
+    n++;
+  }
+  return n;
+}
+async function revokeGirlDevices(girlId,opt){
+  if(lv()<2)throw new Error('需幹部以上');
+  const id=String(girlId||'').trim();
+  if(!id)throw new Error('缺少編號');
+  const bid=(opt&&opt.branchId)||(typeof currentBranch==='function'?currentBranch():'xindian');
+  const reason=(opt&&opt.reason)||'revoke';
+  const binds=await listGirlBinds(bid);
+  let n=0;
+  for(const b of binds){
+    if(String(b.girlId)!==id)continue;
+    if(b.disabled)continue;
+    await unbindGirl(b.id||b.uid,reason==='leave'?'leave':'staff-unbind');
+    n++;
+  }
+  await revokeUnusedTokens(id,bid,reason);
+  await disableGirlUsers(id,bid,reason==='leave');
+  return n;
+}
+function markGirlGoneLocal(id,leave){
+  const g=typeof G==='function'?G(id):null;
+  if(!g)throw new Error('找不到這位小姐');
+  if(leave){
+    if(g.on&&g.room&&!confirm('她目前在包廂中。仍要標成離職並解除綁定？歷史台數會保留。'))return false;
+    if(g.on){g.on=false;g.offAt=(typeof now==='function'?now():Date.now());g.status='休息室'}
+    g.gone=true;g.goneAt=(typeof now==='function'?now():Date.now());
+  }else{
+    g.gone=false;g.returnedAt=(typeof now==='function'?now():Date.now());
+  }
+  if(typeof log==='function')log((g.name||id)+(leave?' 離職解除（已解除綁定，歷史台數保留）':' 復職（需重新綁定手機）'));
+  if(typeof save==='function')save();
+  if(typeof Cloud!=='undefined'&&Cloud.pushRoster)Cloud.pushRoster();
+  if(typeof render==='function')render();
+  return true;
+}
+async function markGirlLeft(girlId){
+  if(lv()<2)throw new Error('需幹部以上才能離職解除');
+  const id=String(girlId||'').trim();
+  if(!id)throw new Error('請選擇小姐編號');
+  const bid=typeof currentBranch==='function'?currentBranch():'xindian';
+  const g=typeof G==='function'?G(id):null;
+  const name=(g&&(typeof gNick==='function'?gNick(g):(g.name||id)))||id;
+  if(markGirlGoneLocal(id,true)===false)return {cancelled:true};
+  const n=await revokeGirlDevices(id,{branchId:bid,reason:'leave'});
+  await addDoc(collection(db,'girlBindLog'),{
+    at:Date.now(),atTaipei:taipeiStamp(),action:'leave',girlId:id,branchId:bid,name,
+    by:st.user?st.user.uid:'',byName:(st.prof&&(st.prof.name||st.prof.staffId))||'',
+    note:'離職解除，已撤銷綁定 '+n
+  });
+  return {ok:true,revoked:n,name};
+}
+async function restoreGirl(girlId){
+  if(lv()<2)throw new Error('需幹部以上才能復職');
+  const id=String(girlId||'').trim();
+  if(!id)throw new Error('請選擇小姐編號');
+  const bid=typeof currentBranch==='function'?currentBranch():'xindian';
+  const g=typeof G==='function'?G(id):null;
+  const name=(g&&(typeof gNick==='function'?gNick(g):(g.name||id)))||id;
+  markGirlGoneLocal(id,false);
+  // 舊綁定維持停用，復職後必須重新掃 QR。非綁定的 Google／編號帳號可再登入。
+  try{
+    const qs=await getDocs(collection(db,'users'));
+    for(const d of qs.docs){
+      const u=d.data()||{};
+      if(u.role!=='小姐')continue;
+      const gid=String(u.girlId||(/^\d{1,3}$/.test(String(u.staffId||''))?u.staffId:''));
+      if(gid!==id)continue;
+      if(u.branchId&&u.branchId!==bid)continue;
+      if(u.bind)continue;
+      await updateDoc(d.ref,{disabled:false,gone:false});
+    }
+  }catch(e){}
+  await addDoc(collection(db,'girlBindLog'),{
+    at:Date.now(),atTaipei:taipeiStamp(),action:'return',girlId:id,branchId:bid,name,
+    by:st.user?st.user.uid:'',byName:(st.prof&&(st.prof.name||st.prof.staffId))||'',
+    note:'復職，需重新綁定手機'
+  });
+  return {ok:true,name};
+}
+async function listGirlBindLogs(branchId,girlId){
+  if(lv()<2)return [];
+  const qs=await getDocs(collection(db,'girlBindLog'));
+  let rows=qs.docs.map(d=>Object.assign({id:d.id},d.data()));
+  if(branchId)rows=rows.filter(r=>!r.branchId||r.branchId===branchId);
+  if(girlId)rows=rows.filter(r=>String(r.girlId)===String(girlId));
+  rows.sort((a,b)=>(b.at||0)-(a.at||0));
+  return rows.slice(0,200);
+}
+async function listSheetImports(){
+  if(lv()<2)return [];
+  const qs=await getDocs(collection(db,'sheetImports'));
+  const rows=qs.docs.map(d=>Object.assign({id:d.id},d.data()));
+  rows.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  return rows.slice(0,400);
+}
+async function deleteSheetImport(id){
+  if(lv()<5)throw new Error('需老闆以上才能刪除排檯表照片');
+  if(!id)throw new Error('缺少照片紀錄');
+  const photos=await getDocs(collection(db,'sheetImports',id,'photos'));
+  const chunks=await getDocs(collection(db,'sheetImports',id,'chunks'));
+  for(const d of photos.docs)await deleteDoc(d.ref);
+  for(const d of chunks.docs)await deleteDoc(d.ref);
+  await deleteDoc(doc(db,'sheetImports',id));
+}
+
+window.publishGirlHist=publishGirlHist;
+window.publishGirlHistRange=publishGirlHistRange;
+window.Cloud={ver:"v12.32",llF,llDel,openLoginLogs,logout:()=>signOut(auth),togglePw,copyPw,resetPw,push,audit,openAccount,openStaff,createStaff,createRoomTabs,setRole,setBranch,setCadrePost,setDisabled,migrate,getUsers,getDayFields,loadMonthDaySnaps,changePw,status:()=>({...st,last:undefined}),auth,db,lv,isOps,canRoll,serverNow,syncServerTime,peekDay,tryDayRoll,markDayRollDone,followDayRoll,followDay,flushTo,setMyName,linkSocial,approveUser,writePunch,reviewPunch,askLeave,cancelLeave,decideLeave,canPunch:canPunchRole,prof:()=>st.prof,issueGuestToken,openGuestQr,reissueGuestQr,voidGuestQr,invalidateGuestTokens,extendGuestTokens,paintQrBtns,girlPageUrl,RL,recognizeSheet,updateSheetImport,queueSheetImport,getSheetImport,getSheetImportPhotos,saveImportArchive,listImportArchives,getImportArchive,updateImportReview,pushRoster:()=>{if(lv()>=2){if(typeof ensureRosterMap==='function')ensureRosterMap();if(typeof syncRosterNamesView==='function')syncRosterNamesView();const rec={names:J(S.rosterMap||S.rosterNames||{}),log:J(S.renameLog||[]),branches:J(S.branches||(typeof defaultBranches==='function'?defaultBranches():[])),at:Date.now(),by:st.user&&st.user.uid};st.last.roster=J(rec);ok(setDoc(doc(db,'config','roster'),rec))}},issueGirlBind,listGirlBinds,listGirlBindTokens,unbindGirl,revokeGirlDevices,markGirlLeft,restoreGirl,listGirlBindLogs,listSheetImports,deleteSheetImport,publishGirlHist,publishGirlHistRange};
 status();

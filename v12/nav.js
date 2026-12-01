@@ -10,6 +10,7 @@
     {label:'匯入傳統排檯表',fn:'openPaperImport',min:2,id:'pimpBtn'},
     {label:'手動匯入',fn:'openManualImport',min:2,id:'mimpBtn'},
     {label:'匯入校對',fn:'openImportArchive',min:2,id:'iarcBtn'},
+    {label:'排檯表照片紀錄',fn:'openSheetPhotoLog',min:2,id:'splogBtn'},
     {label:'客人點檯／QR',fn:'openGuest',min:0},
     {label:'控台大螢幕',fn:'openBoard',min:0},
     {label:'叫檯看板',fn:'openCallBoard',min:0},
@@ -20,6 +21,7 @@
   {id:'hostess',label:'小姐報班／排班',items:[
     {label:'小姐報班頁',fn:'navGirlPage',min:0},
     {label:'小姐名冊',fn:'navGirlRoster',min:0},
+    {label:'綁定手機報班',fn:'openGirlBinds',min:2},
     {label:'改名紀錄',fn:'openRenameLog',min:2},
     {label:'請假',fn:'openLeave',min:0},
     {label:'排班（本週）',fn:'openWeekSched',min:0}
@@ -40,10 +42,12 @@
   {id:'reports',label:'報表',items:[
     {label:'歷史紀錄／日結／換日',fn:'openHistory',min:0},
     {label:'匯入校對',fn:'openImportArchive',min:2},
+    {label:'排檯表照片紀錄',fn:'openSheetPhotoLog',min:2},
     {label:'當月報表',fn:'openMonthReport',min:0},
     {label:'幹部薪資',fn:'openCadrePay',min:3},
     {label:'今日營收',fn:'openRevenue',min:0},
-    {label:'小姐台數',fn:'openGirlPay',min:0},
+    {label:'小姐台數',fn:'openGirlPay',min:2},
+    {label:'小姐台數對帳',fn:'openGirlTaiReport',min:2},
     {label:'訂番獎金',fn:'navBonus',min:0},
     {label:'月出勤報表',fn:'openReport',min:0}
   ]}
