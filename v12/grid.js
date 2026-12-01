@@ -101,7 +101,7 @@ function draw(){const p=document.getElementById('gridPg');if(!p)return;const d=G
  <p style="font-size:12px;color:#888">與系統同一份資料：勾選＝把小姐排進該番（紅勾＝點檯、藍勾＝店家派、訂番＝小姐 ${C().orderGirlBonus} 元、私檯＝${C().privTai} 台）；台數、訂番獎金、買單、白板都即時更新。合計列：左為「番數」，各小姐欄為個人台數；當日請看「番數」與「小姐台數合計」（不要把小姐台數合計只標成「台數」）；下方紅字＝寄放(+)／預支(-)。右側隔開的欄＝非上班／其他。</p>`;
  const nx=p.querySelector('.gwrap');if(sc&&nx){nx.scrollLeft=sc[0];nx.scrollTop=sc[1]}}
 const CSS=`.gtop{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px}.gdate{font-size:20px;font-weight:bold}.gstore{font-size:18px;color:#c00;font-weight:bold}
-.gleg{font-size:12px;color:#ccc;margin:2px 0 6px}.gwrap{overflow:auto;max-height:calc(100vh - 150px);background:#fff;color:#000;-webkit-overflow-scrolling:touch;border:1px solid #6a8fd8}
+.gleg{font-size:12px;color:#ccc;margin:2px 0 6px}.gwrap{overflow-x:auto;overflow-y:visible;max-height:none;background:#fff;color:#000;-webkit-overflow-scrolling:touch;border:1px solid #6a8fd8}
 table.grid{border-collapse:separate;border-spacing:0;font-size:calc(14px*var(--gz));background:#fff}
 .grid th,.grid td{border-right:1px solid #8fb0ea;border-bottom:1px solid #8fb0ea;padding:0;text-align:center;background:#fff;color:#000}
 .grid td.gc{width:calc(30px*var(--gz));min-width:calc(30px*var(--gz));height:calc(32px*var(--gz));cursor:pointer;font-size:calc(18px*var(--gz))}

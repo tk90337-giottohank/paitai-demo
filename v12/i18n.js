@@ -118,8 +118,8 @@ function css(){
     header button,header label{min-height:64px;padding:10px 8px;width:auto;min-width:0;max-width:none;flex:none}
     header #userBtn{min-height:64px}
   }
-  #page .ph{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 14px}
-  #page .ph button{min-height:52px;padding:10px 14px}
+  #page .page-head,#page .ph.page-head{display:flex;flex-wrap:wrap;gap:8px}
+  #page .page-head button,#page .ph button{min-height:52px;padding:10px 14px}
   #toasts div, .toast{white-space:pre-line;line-height:1.4}
   dialog button, #ov button, .box button{min-height:52px}
   /* 控台／叫檯看板保持可讀，不套選單的大按鈕高度 */
@@ -130,7 +130,8 @@ function css(){
     #board .vi,.tv .vi,.board .vi{font-size:16px;opacity:.85}
   }
   input::placeholder{font-size:14px}
-  dialog, #page, #ov, .box{overflow:auto}
+  dialog, #ov, .box{overflow:visible}
+  #page{overflow:visible}
   `;
   document.head.appendChild(s);
 }

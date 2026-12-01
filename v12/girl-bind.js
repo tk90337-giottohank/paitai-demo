@@ -1,4 +1,4 @@
-// v12.32 小姐裝置綁定（一次性 QR／連結）與每日台數對帳報表
+// v12.34 小姐裝置綁定（一次性 QR／連結）與每日台數對帳報表
 (function(global){
 function lvNow(){
   try{if(global.Cloud&&typeof Cloud.lv==='function'){const n=Cloud.lv();if(n||n===0)return n}}catch(e){}
@@ -29,7 +29,7 @@ function taipeiText(ms,fallback){
   try{return new Date(+ms).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})}catch(e){return String(ms)}
 }
 function page(html){
-  if(typeof pageOpen==='function')pageOpen(`<div class="gb">${html}</div>`);
+  if(typeof pageOpen==='function')pageOpen(`<div class="gb">${html}</div>`,{reopen:page._reopen,print:true});
   else document.body.innerHTML=html;
 }
 function girlUrl(token){
@@ -79,7 +79,8 @@ async function refresh(){
   ST.busy=false;renderList();
 }
 
-function renderList(){
+function renderList(){ page._reopen=renderList;
+
   const bid=bidNow();
   const binds=ST.list||[];
   const girls=liveGirls();
@@ -121,10 +122,10 @@ function renderList(){
     ${ST.busy?'<p class=hint>讀取中…<span class=vi>Đang tải…</span></p>':''}
     ${ST.err?`<p class=err style="color:#fc6">${esc(ST.err)}</p>`:''}
     ${ST.msg?`<p class=ok>${esc(ST.msg)}</p>`:''}
-    <div style="max-height:55vh;overflow:auto">${rows}</div>
+    <div>${rows}</div>
     ${leftHtml}
     <h3 style="margin-top:20px">綁定紀錄<span class=vi>Nhật ký gắn máy</span></h3>
-    <div style="max-height:24vh;overflow:auto">${logs}</div>
+    <div>${logs}</div>
     <div class=row style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
       <button type=button class=s id=gbReload style="min-height:44px">重新整理<span class=vi>Tải lại</span></button>
       <button type=button class=s id=gbTai style="min-height:44px">小姐台數對帳<span class=vi>Đối chiếu số bàn</span></button>
@@ -154,7 +155,8 @@ async function issueBind(girlId){
   }catch(e){ST.busy=false;ST.err=String(e&&e.message||e);renderList()}
 }
 
-async function showQr(rec){
+async function showQr(rec){ page._reopen=function(){showQr(rec)};
+
   const url=rec.url||girlUrl(rec.token);
   const exp=taipeiText(rec.expiresAtMs);
   const name=girlName(rec.girlId)+'（'+rec.girlId+'）';
@@ -174,7 +176,7 @@ async function showQr(rec){
   if(cp)cp.onclick=async()=>{
     try{await navigator.clipboard.writeText(url);alert('已複製連結')}catch(e){prompt('請手動複製：',url)}
   };
-  const back=document.getElementById('gbBackList');if(back)back.onclick=()=>refresh();
+  const back=document.getElementById('gbBackList');if(back)back.onclick=()=>{if(typeof pageBackOr==='function')pageBackOr(refresh);else refresh()};
 }
 
 async function doUnbind(uid){
@@ -232,7 +234,8 @@ function openGirlTaiReport(month){
   renderTaiReport();
 }
 
-function renderTaiReport(){
+function renderTaiReport(){ page._reopen=renderTaiReport;
+
   const ym=ST.month||curMonth();
   const days=daysOfMonth(ym);
   const girls=liveGirls();
@@ -261,7 +264,7 @@ function renderTaiReport(){
       <button type=button class=s id=trPay style="min-height:44px">小姐台數（薪資）<span class=vi>Lương theo bàn</span></button>
       <button type=button class=s id=trBind style="min-height:44px">綁定手機<span class=vi>Gắn điện thoại</span></button>
     </div>
-    <div class=tw style="overflow:auto;max-height:70vh">
+    <div class=tw>
       <table class=sch>
         <tr><th>編號／藝名</th>${head}<th>合計</th></tr>
         ${body}
@@ -272,7 +275,7 @@ function renderTaiReport(){
   const n=document.getElementById('trNext');if(n)n.onclick=()=>openGirlTaiReport(next);
   const c=document.getElementById('trCsv');if(c)c.onclick=()=>exportTaiCsv(ym,days,girls);
   const pay=document.getElementById('trPay');if(pay)pay.onclick=()=>{if(typeof openGirlPay==='function')openGirlPay()};
-  const b=document.getElementById('trBind');if(b)b.onclick=()=>openGirlBinds();
+  const b=document.getElementById('trBind');if(b)b.onclick=()=>{if(typeof pageBackOr==='function')pageBackOr(openGirlBinds);else openGirlBinds()};
 }
 
 function exportTaiCsv(ym,days,girls){

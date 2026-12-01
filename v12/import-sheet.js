@@ -284,7 +284,7 @@ function ensureCss(){
 
 function page(html){
   ensureCss();
-  if(typeof pageOpen==='function')pageOpen(`<div class=pi>${html}</div>`);
+  if(typeof pageOpen==='function')pageOpen(`<div class=pi>${html}</div>`,{reopen:page._reopen,print:true});
   else document.body.innerHTML=html;
 }
 
@@ -1344,7 +1344,7 @@ function renderArchiveList(){
 }
 function pageArc(html){
   ensureCss();
-  if(typeof pageOpen==='function')pageOpen(`<div class="pi arc">${html}</div>`);
+  if(typeof pageOpen==='function')pageOpen(`<div class="pi arc">${html}</div>`,{reopen:page._reopen,print:true});
   else document.body.innerHTML=html;
 }
 async function openArchiveDetail(id){

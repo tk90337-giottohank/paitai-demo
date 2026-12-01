@@ -25,7 +25,7 @@ function taipeiText(ms,fallback){
   try{return new Date(+ms).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false})}catch(e){return String(ms)}
 }
 function page(html){
-  if(typeof pageOpen==='function')pageOpen(`<div class="spl">${html}</div>`);
+  if(typeof pageOpen==='function')pageOpen(`<div class="spl">${html}</div>`,{reopen:page._reopen,print:true});
   else document.body.innerHTML=html;
 }
 
@@ -56,7 +56,8 @@ function daysInList(){
   return [...s].sort().reverse();
 }
 
-function renderList(){
+function renderList(){ page._reopen=renderList;
+
   const items=filtered();
   const days=daysInList();
   const branches=(typeof branches==='function'?branches():[{id:'xindian',name:'新店'},{id:'other',name:'另一間店'}]);
@@ -84,7 +85,7 @@ function renderList(){
     ${ST.busy?'<p class=hint>讀取中…</p>':''}
     ${ST.err?`<p class=err style="color:#fc6">${esc(ST.err)}</p>`:''}
     ${ST.msg?`<p class=ok>${esc(ST.msg)}</p>`:''}
-    <div style="max-height:65vh;overflow:auto">${rows}</div>
+    <div>${rows}</div>
     <div class=row style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
       <button type=button class=s id=spReload style="min-height:44px">重新整理<span class=vi>Tải lại</span></button>
       <button type=button class=s id=spImp style="min-height:44px">匯入傳統排檯表<span class=vi>Nhập bảng</span></button>
@@ -104,6 +105,7 @@ function renderList(){
 async function openDetail(id){
   if(!need(2,'查看排檯表照片'))return;
   ST.busy=true;ST.err='';ST.cur=null;ST.photos=[];
+  page._reopen=function(){openDetail(id)};
   page('<h2>排檯表照片</h2><p class=hint>讀取中…</p>');
   try{
     const rec=(ST.list||[]).find(x=>x.id===id)||(Cloud.getSheetImport?await Cloud.getSheetImport(id):null);
@@ -114,6 +116,7 @@ async function openDetail(id){
 }
 
 function renderDetail(){
+  if(ST.cur&&ST.cur.id)page._reopen=function(){openDetail(ST.cur.id)};
   const rec=ST.cur||{};
   const thumbs=(ST.photos||[]).filter(p=>p.dataUrl).map((p,i)=>`<figure style="margin:0 0 16px"><img src="${p.dataUrl}" alt="${esc(p.name||('原圖'+(i+1)))}" style="max-width:100%;height:auto;border-radius:8px;background:#111"><figcaption class=hint>${esc(p.name||('照片 '+(i+1)))}${p.w&&p.h?'　'+p.w+'×'+p.h:''}</figcaption></figure>`).join('')
     ||'<p class=hint>這筆沒有可顯示的原圖（可能還在上傳，或只留下文字匯入）。<span class=vi>Không có ảnh gốc để xem.</span></p>';
@@ -128,7 +131,7 @@ function renderDetail(){
       <button type=button class=s id=spBackList style="min-height:44px">回照片清單<span class=vi>Về danh sách</span></button>
     </div>`);
   const del=document.getElementById('spDel');if(del)del.onclick=()=>doDelete(rec.id);
-  const back=document.getElementById('spBackList');if(back)back.onclick=()=>renderList();
+  const back=document.getElementById('spBackList');if(back)back.onclick=()=>{if(typeof pageBackOr==='function')pageBackOr(renderList);else renderList()};
 }
 
 async function doDelete(id){

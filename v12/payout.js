@@ -1,4 +1,4 @@
-// v12.33 當日領錢簽收（小姐／少爺／公主；幹部發放、本人或現場確認）
+// v12.34 當日領錢簽收（小姐／少爺／公主；幹部發放、本人或現場確認）
 (function(global){
 function lvNow(){
   try{if(global.Cloud&&typeof Cloud.lv==='function'){const n=Cloud.lv();if(n||n===0)return n}}catch(e){}
@@ -31,7 +31,7 @@ function taipeiText(ms,fallback){
 }
 function yen(v){const n=Math.round(+v||0),s=n<0?'-':'';return s+Math.abs(n).toLocaleString('zh-Hant')}
 function page(html){
-  if(typeof pageOpen==='function')pageOpen(`<div class="payw">${html}</div>`);
+  if(typeof pageOpen==='function')pageOpen(`<div class="payw">${html}</div>`,{reopen:page._reopen,print:true});
   else document.body.innerHTML=html;
 }
 function zv(zh,vi){return `${zh}<span class=vi>${vi}</span>`}
@@ -176,7 +176,8 @@ function counts(rows){
   return c;
 }
 
-function renderMain(){
+function renderMain(){ page._reopen=renderMain;
+
   if(ST.spot){renderSpot();return}
   if(ST.cur&&ST.cur.mode==='detail'){renderDetail();return}
   const day=ST.day||dayNow();
@@ -206,7 +207,7 @@ function renderMain(){
     ${ST.busy?'<p class=hint>讀取中…</p>':''}
     ${ST.err?`<p class=err style="color:#fc6">${esc(ST.err)}</p>`:''}
     ${ST.msg?`<p class=ok style="color:#8d8">${esc(ST.msg)}</p>`:''}
-    <div style="max-height:65vh;overflow:auto">${body}</div>`);
+    <div>${body}</div>`);
   const d=document.getElementById('pyDay');if(d)d.onchange=()=>{ST.day=d.value;loadDay(ST.day)};
   const p=document.getElementById('pyPrev');if(p)p.onclick=()=>{ST.day=prev;loadDay(ST.day)};
   const n=document.getElementById('pyNext');if(n)n.onclick=()=>{ST.day=next;loadDay(ST.day)};
@@ -248,7 +249,8 @@ function openDetail(kind,id){
   ST.cur={mode:'detail',...x};
   renderDetail();
 }
-function renderDetail(){
+function renderDetail(){ page._reopen=renderDetail;
+
   const x=ST.cur;if(!x){renderMain();return}
   const rec=x.rec,st=rec?rec.status:'unpaid';
   const sug=x.sug||{amount:0,items:[],manual:true};
@@ -279,7 +281,7 @@ function renderDetail(){
     </div>`);
   const mark=document.getElementById('pyMark');if(mark)mark.onclick=()=>doMark(x);
   const spot=document.getElementById('pySpot');if(spot)spot.onclick=()=>openSpot(x.kind,x.personId);
-  const back=document.getElementById('pyBack');if(back)back.onclick=()=>{ST.cur=null;renderMain()};
+  const back=document.getElementById('pyBack');if(back)back.onclick=()=>{ST.cur=null;if(typeof pageBackOr==='function')pageBackOr(renderMain);else renderMain()};
   const adjB=document.getElementById('pyAdj');if(adjB)adjB.onclick=()=>doAdj(x);
   const re=document.getElementById('pyRe');if(re)re.onclick=()=>doReopen(x);
 }
@@ -357,7 +359,8 @@ function openSpot(kind,id){
   ST.spot={kind,personId:id,x,ok:false,note:''};
   renderSpot();
 }
-function renderSpot(){
+function renderSpot(){ page._reopen=renderSpot;
+
   const s=ST.spot,x=s&&s.x;if(!x){ST.spot=null;renderMain();return}
   const rec=x.rec;
   page(`<h2>現場簽收</h2>
@@ -384,7 +387,7 @@ function renderSpot(){
   const clr=document.getElementById('spClear');if(clr)clr.onclick=()=>clearCanvas(document.getElementById('spCv'));
   const ok=document.getElementById('spOk');if(ok)ok.onclick=()=>submitSpot(false);
   const bad=document.getElementById('spBad');if(bad)bad.onclick=()=>submitSpot(true);
-  const back=document.getElementById('spBack');if(back)back.onclick=()=>{ST.spot=null;ST.err='';renderMain()};
+  const back=document.getElementById('spBack');if(back)back.onclick=()=>{ST.spot=null;ST.err='';if(typeof pageBackOr==='function')pageBackOr(renderMain);else renderMain()};
 }
 function bindCanvas(cv){
   if(!cv)return;
@@ -465,7 +468,8 @@ async function openMyPayout(){
     renderMine(rec,past,p,sid,day);
   }catch(e){page('<h2>今日領錢簽收</h2><p class=err style="color:#fc6">讀取失敗：'+esc(e&&e.message||e)+'</p>')}
 }
-function renderMine(rec,past,p,sid,day){
+function renderMine(rec,past,p,sid,day){ page._reopen=function(){renderMine(rec,past,p,sid,day)};
+
   const name=yenName(p.name||sid);
   let body='';
   if(!rec){
