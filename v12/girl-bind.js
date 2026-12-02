@@ -386,6 +386,63 @@ setTimeout(()=>{hookPublish();hookImportRoster()},1500);
 global.openGirlBinds=openGirlBinds;
 global.openGirlBind=function(id){openGirlBinds(id)};
 global.openGirlTaiReport=openGirlTaiReport;
+global.openGirlAttendStats=openGirlAttendStats;
+
+function openGirlAttendStats(month){
+  if(!need(2,'小姐報班統計'))return;
+  ST.attMonth=month||curMonth();
+  renderAttendStats();
+}
+function renderAttendStats(){ page._reopen=renderAttendStats;
+  const ym=ST.attMonth||curMonth();
+  const days=daysOfMonth(ym);
+  const girls=typeof sortBindGirls==='function'?sortBindGirls(liveGirls()):liveGirls();
+  const lines=[];
+  const body=girls.map(g=>{
+    const name=typeof bindDispName==='function'?bindDispName(g):(typeof gNick==='function'?gNick(g):(g.name||g.id));
+    const nm=name==='特殊'?'冠廷':name;
+    let early=0,normal=0,work=0,leave=0;
+    const notes=[];
+    days.forEach(d=>{
+      const att=((S.att||{})[d]||{})[g.id]||((S.hist&&S.hist[d]&&S.hist[d].att)||{})[g.id];
+      if(att==='上班')work++;
+      else if(att==='請假')leave++;
+      const meta=(((S.clockOutMeta||{})[d])||{})[g.id]||((S.hist&&S.hist[d]&&S.hist[d].clockOutMeta)||{})[g.id];
+      if(meta&&meta.kind==='early'){early++;if(meta.reason||meta.at)notes.push(d.slice(5)+(meta.at&&typeof hm==='function'?' '+hm(meta.at):'')+(meta.reason?' '+meta.reason:'')+(meta.by?' · '+meta.by:''))}
+      else if(meta&&meta.kind==='normal')normal++;
+    });
+    lines.push({id:g.id,name:nm,work,leave,early,normal,notes});
+    return `<tr><td>${esc(g.id)}</td><td>${esc(nm)}</td><td>${work||''}</td><td>${leave||''}</td><td>${early||''}</td><td>${normal||''}</td><td style="font-size:12px;color:#bbb">${esc(notes.join('；'))}</td></tr>`;
+  }).join('')||'<tr><td colspan="7">目前分店沒有在職小姐</td></tr>';
+  const prev=(()=>{const [y,m]=ym.split('-').map(Number);const d=new Date(y,m-2,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')})();
+  const next=(()=>{const [y,m]=ym.split('-').map(Number);const d=new Date(y,m,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')})();
+  ST._attLines=lines;
+  page(`<h2>小姐報班統計 <small style="font-size:13px">（${esc(branchName(bidNow()))}　${esc(ym)}）</small></h2>
+    <p class=hint>幹部以上可看。提早下班仍計為上班天，不影響全勤。明細含時間、原因與登記人。<span class=vi>Cán bộ trở lên xem được. Về sớm vẫn tính ngày làm.</span></p>
+    <div class=row style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+      <button type=button class=s id=asPrev style="min-height:44px">上月<span class=vi>Tháng trước</span></button>
+      <b>${esc(ym)}</b>
+      <button type=button class=s id=asNext style="min-height:44px">下月<span class=vi>Tháng sau</span></button>
+      <button type=button id=asCsv style="min-height:44px">匯出 CSV<span class=vi>Xuất CSV</span></button>
+      <button type=button class=s id=asRep style="min-height:44px">月出勤報表<span class=vi>Chấm công tháng</span></button>
+    </div>
+    <div class=tw>
+      <table class=sch>
+        <tr><th>編號</th><th>名字</th><th>報班天</th><th>請假</th><th>提早下班</th><th>正常下班</th><th>提早明細</th></tr>
+        ${body}
+      </table>
+    </div>`);
+  const pbtn=document.getElementById('asPrev');if(pbtn)pbtn.onclick=()=>openGirlAttendStats(prev);
+  const nbtn=document.getElementById('asNext');if(nbtn)nbtn.onclick=()=>openGirlAttendStats(next);
+  const c=document.getElementById('asCsv');if(c)c.onclick=()=>{
+    const rows=[['編號','名字','報班天','請假','提早下班','正常下班','提早明細']];
+    (ST._attLines||[]).forEach(r=>rows.push([r.id,r.name,r.work,r.leave,r.early,r.normal,(r.notes||[]).join('；')]));
+    const csv='\ufeff'+rows.map(r=>r.map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='小姐報班統計-'+branchName(bidNow())+'-'+ym+'.csv';a.click();
+  };
+  const r=document.getElementById('asRep');if(r)r.onclick=()=>{if(typeof openReport==='function')openReport()};
+}
+
 global.markGirlLeftUI=markGirlLeftUI;
 global.restoreGirlUI=restoreGirlUI;
 })(typeof window!=='undefined'?window:this);

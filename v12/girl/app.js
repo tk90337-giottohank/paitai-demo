@@ -1,4 +1,4 @@
-// v12.35–v12.36 當日領錢簽收（明細含介紹費與櫃檯加減）（中／越／泰三行）；歷史仍僅顯示自己近日簽收
+// v12.37 報班／提早下班／正常下班；v12.35–v12.36 當日領錢簽收（明細含介紹費與櫃檯加減）（中／越／泰三行）；歷史仍僅顯示自己近日簽收
 // v12.32 裝置綁定、當日坐台數；歷史／對帳僅幹部以上；離職解除
 // v12.27.1 主畫面 App 也先走 Google 彈窗；失敗顯示錯誤與版本
 // v12.31 小姐報班位置（分店開關／GPS 範圍；幹部代報班不受限）
@@ -11,7 +11,7 @@
 // v12.15 小姐報班（Google＋編號密碼；已取消 Apple）
 import {firebaseConfig} from '../firebase-config.js';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import {bootNamedApp,clearLegacyDefaultSession,authReady} from '../auth-scope.js?v=12.33';
+import {bootNamedApp,clearLegacyDefaultSession,authReady} from '../auth-scope.js?v=12.37';
 import {getAuth,connectAuthEmulator,signInWithEmailAndPassword,signOut,onAuthStateChanged,signInAnonymously,
   GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,updateProfile} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,connectFirestoreEmulator,doc,getDoc,getDocs,setDoc,updateDoc,addDoc,collection,onSnapshot,query,where,runTransaction} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
@@ -28,7 +28,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const $=id=>document.getElementById(id);
 const isiOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const isStandalone=()=>window.matchMedia('(display-mode: standalone)').matches;
-const APP_VER='v12.33';
+const APP_VER='v12.37';
 const useRedirect=()=>false; // 主畫面 App 也先 popup
 let loginHold='';
 const KT_UID='PJGFBvQAUxSQQTdWgMLBsGwx7VN2';
@@ -65,7 +65,7 @@ const I18N={
   unverified:'未設定報班位置，此次報班標記為未驗證位置。',geoNeed:'請允許定位後再報班。',
   distLabel:'距離報班位置',allowR:'允許範圍',unverifiedTag:'未驗證位置',inRange:'已在報班範圍內',
   fail:'失敗：',net:'網路連不上，請稍後再試',bad:'編號或密碼錯誤',
-  lang:'語言',bindWait:'正在綁定這支手機…',bindOk:'這支手機已綁定，之後打開本頁會直接進你的報班。',bindExpired:'這個綁定連結已過期，請請幹部重新產生。',bindUsed:'這個綁定連結已經用過，請請幹部重新產生。',bindMissing:'找不到這個綁定連結。',bindRevoked:'這個綁定已取消（可能已離職或換機）。請請幹部重新產生。',bindAnon:'裝置綁定尚未開啟，請改用 Google 或編號密碼，或請幹部處理。',bindNeedOut:'請先登出目前帳號，再用這支手機掃描綁定。',left:'此編號已離職／不做，無法報班。請找幹部辦理復職後再重新綁定手機。',boundTag:'本機已綁定',payTitle:'今日領錢',payHint:'請確認幹部已把今天的錢交給你。',payNone:'今天還沒有發放紀錄。幹部標記已發放後，這裡會出現金額。',payOk:'確認已領到',payBad:'金額有問題',payNote:'若金額有問題，請簡短說明',payConfirmed:'你已確認收到',payDisputed:'已送出異議，請等候幹部或店長處理。',payNeedNote:'金額有問題時請填簡短說明。',payRecent:'最近簽收',payNet:'實領',payTai:'台費金額',payIntro:'介紹費',payHold:'寄放櫃檯',payTipHold:'小費寄放',paySubsidy:'店家補貼',payOrderBonus:'訂番獎金',payOldAdj:'預支／扣款／獎金',payManual:'手填差額'},
+  lang:'語言',bindWait:'正在綁定這支手機…',bindOk:'這支手機已綁定，之後打開本頁會直接進你的報班。',bindExpired:'這個綁定連結已過期，請請幹部重新產生。',bindUsed:'這個綁定連結已經用過，請請幹部重新產生。',bindMissing:'找不到這個綁定連結。',bindRevoked:'這個綁定已取消（可能已離職或換機）。請請幹部重新產生。',bindAnon:'裝置綁定尚未開啟，請改用 Google 或編號密碼，或請幹部處理。',bindNeedOut:'請先登出目前帳號，再用這支手機掃描綁定。',left:'此編號已離職／不做，無法報班。請找幹部辦理復職後再重新綁定手機。',boundTag:'本機已綁定',payTitle:'今日領錢',payHint:'請確認幹部已把今天的錢交給你。',payNone:'今天還沒有發放紀錄。幹部標記已發放後，這裡會出現金額。',payOk:'確認已領到',payBad:'金額有問題',payNote:'若金額有問題，請簡短說明',payConfirmed:'你已確認收到',payDisputed:'已送出異議，請等候幹部或店長處理。',payNeedNote:'金額有問題時請填簡短說明。',payRecent:'最近簽收',payNet:'實領',payTai:'台費金額',payIntro:'介紹費',payHold:'寄放櫃檯',payTipHold:'小費寄放',paySubsidy:'店家補貼',payOrderBonus:'訂番獎金',payOldAdj:'預支／扣款／獎金',payManual:'手填差額',checkinBtn:'報班',earlyOff:'提早下班',normalOff:'正常下班',earlyOk:'已登記提早下班。',normalOk:'已登記正常下班。',earlyReason:'原因（選填）',statEarly:'今日已提早下班',statNormal:'今日已正常下班',cancelOff:'取消報班'},
  vi:{brand:'Điểm danh',login:'Đăng nhập điểm danh',id:'Mã nhân viên',pw:'Mật khẩu',go:'Đăng nhập',google:'Đăng nhập bằng Google',apple:'Đăng nhập bằng Apple',or:'Hoặc dùng mã và mật khẩu',
   wait:'Tài khoản đã tạo, vui lòng chờ quản lý duyệt.',editName:'Đổi tên hiển thị',namePh:'Tên hiển thị',saveName:'Lưu tên',saved:'Đã cập nhật tên',
   out:'Đăng xuất',hello:'Xin chào, ',today:'Ngày làm việc',clock:'Bây giờ',on:'Điểm danh',off:'Hủy điểm danh',
@@ -91,7 +91,7 @@ const I18N={
   unverified:'Chưa đặt vị trí điểm danh; lần này được đánh dấu chưa xác minh vị trí.',geoNeed:'Hãy cho phép định vị rồi điểm danh.',
   distLabel:'Cách điểm điểm danh',allowR:'Phạm vi cho phép',unverifiedTag:'Chưa xác minh vị trí',inRange:'Trong phạm vi điểm danh',
   fail:'Lỗi: ',net:'Mất mạng, thử lại sau',bad:'Sai mã hoặc mật khẩu',
-  lang:'Ngôn ngữ',bindWait:'Đang gắn điện thoại này…',bindOk:'Đã gắn máy. Lần sau mở trang này sẽ vào điểm danh của bạn.',bindExpired:'Liên kết đã hết hạn, nhờ cán bộ tạo mã mới.',bindUsed:'Liên kết đã dùng rồi, nhờ cán bộ tạo mã mới.',bindMissing:'Không tìm thấy liên kết gắn máy.',bindRevoked:'Liên kết đã bị hủy (có thể đã nghỉ việc hoặc đổi máy). Nhờ cán bộ tạo mã mới.',bindAnon:'Chưa bật gắn máy, hãy dùng Google hoặc mã số.',bindNeedOut:'Hãy đăng xuất rồi quét lại bằng điện thoại này.',left:'Số này đã nghỉ việc, không điểm danh được. Nhờ cán bộ cho đi làm lại rồi gắn máy mới.',boundTag:'Máy này đã gắn',payTitle:'Lĩnh tiền hôm nay',payHint:'Hãy xác nhận quản lý đã đưa tiền hôm nay cho bạn.',payNone:'Hôm nay chưa có bản ghi phát tiền. Khi cán bộ đánh dấu đã phát, số tiền sẽ hiện ở đây.',payOk:'Xác nhận đã nhận tiền',payBad:'Số tiền không đúng',payNote:'Ghi chú nếu số tiền không đúng',payConfirmed:'Bạn đã xác nhận đã nhận',payDisputed:'Đã gửi khiếu nại, vui lòng chờ xử lý.',payNeedNote:'Nếu số tiền không đúng, hãy ghi chú ngắn.',payRecent:'Xác nhận gần đây',payNet:'Thực nhận',payTai:'Tiền bàn',payIntro:'Phí môi giới',payHold:'Tiền gửi quầy',payTipHold:'Tip gửi quầy',paySubsidy:'Cửa hàng hỗ trợ',payOrderBonus:'Thưởng đặt bàn',payOldAdj:'Tạm ứng / khấu trừ / thưởng',payManual:'Chênh lệch điền tay'},
+  lang:'Ngôn ngữ',bindWait:'Đang gắn điện thoại này…',bindOk:'Đã gắn máy. Lần sau mở trang này sẽ vào điểm danh của bạn.',bindExpired:'Liên kết đã hết hạn, nhờ cán bộ tạo mã mới.',bindUsed:'Liên kết đã dùng rồi, nhờ cán bộ tạo mã mới.',bindMissing:'Không tìm thấy liên kết gắn máy.',bindRevoked:'Liên kết đã bị hủy (có thể đã nghỉ việc hoặc đổi máy). Nhờ cán bộ tạo mã mới.',bindAnon:'Chưa bật gắn máy, hãy dùng Google hoặc mã số.',bindNeedOut:'Hãy đăng xuất rồi quét lại bằng điện thoại này.',left:'Số này đã nghỉ việc, không điểm danh được. Nhờ cán bộ cho đi làm lại rồi gắn máy mới.',boundTag:'Máy này đã gắn',payTitle:'Lĩnh tiền hôm nay',payHint:'Hãy xác nhận quản lý đã đưa tiền hôm nay cho bạn.',payNone:'Hôm nay chưa có bản ghi phát tiền. Khi cán bộ đánh dấu đã phát, số tiền sẽ hiện ở đây.',payOk:'Xác nhận đã nhận tiền',payBad:'Số tiền không đúng',payNote:'Ghi chú nếu số tiền không đúng',payConfirmed:'Bạn đã xác nhận đã nhận',payDisputed:'Đã gửi khiếu nại, vui lòng chờ xử lý.',payNeedNote:'Nếu số tiền không đúng, hãy ghi chú ngắn.',payRecent:'Xác nhận gần đây',payNet:'Thực nhận',payTai:'Tiền bàn',payIntro:'Phí môi giới',payHold:'Tiền gửi quầy',payTipHold:'Tip gửi quầy',paySubsidy:'Cửa hàng hỗ trợ',payOrderBonus:'Thưởng đặt bàn',payOldAdj:'Tạm ứng / khấu trừ / thưởng',payManual:'Chênh lệch điền tay',checkinBtn:'Báo ca',earlyOff:'Về sớm',normalOff:'Tan ca',earlyOk:'Đã ghi về sớm.',normalOk:'Đã ghi tan ca.',earlyReason:'Lý do (không bắt buộc)',statEarly:'Hôm nay đã về sớm',statNormal:'Hôm nay đã tan ca',cancelOff:'Hủy điểm danh'},
  en:{brand:'Hostess check-in',login:'Sign in to check in',id:'Staff or hostess number',pw:'Password',go:'Sign in',google:'Continue with Google',apple:'Continue with Apple',or:'Or use ID and password',
   wait:'Your account is waiting for a manager to approve.',editName:'Edit display name',namePh:'Display name',saveName:'Save name',saved:'Name updated',
   out:'Sign out',hello:'Hi, ',today:'Business day',clock:'Now',on:'Check in',off:'Cancel check-in',
@@ -117,7 +117,7 @@ const I18N={
   unverified:'No check-in location is set; this check-in is marked unverified.',geoNeed:'Please allow location access and try again.',
   distLabel:'Distance',allowR:'Allowed radius',unverifiedTag:'Location unverified',inRange:'Inside check-in area',
   fail:'Failed: ',net:'Network error, please try again',bad:'Wrong ID or password',
-  lang:'Language',bindWait:'Binding this phone…',bindOk:'This phone is bound. Opening this page will take you straight to check-in.',bindExpired:'This bind link has expired. Ask a supervisor for a new one.',bindUsed:'This bind link was already used. Ask a supervisor for a new one.',bindMissing:'Bind link not found.',bindRevoked:'This bind was cancelled. Ask a supervisor for a new one.',bindAnon:'Device binding is not enabled. Use Google or your ID and password.',bindNeedOut:'Please sign out first, then scan on this phone.',left:'This number has left and cannot check in. Ask a supervisor to restore, then bind a new phone.',boundTag:'This device is bound',payTitle:'Today’s payout',payHint:'Please confirm you received today’s cash.',payNone:'No payout record yet today.',payOk:'Confirm received',payBad:'Amount is wrong',payNote:'Add a short note if the amount is wrong',payConfirmed:'You confirmed receipt of',payDisputed:'A dispute was sent. Please wait.',payNeedNote:'Please add a short note if the amount is wrong.',payRecent:'Recent confirmations',payNet:'Net pay',payTai:'Table pay',payIntro:'Agency fee',payHold:'Counter deposit returned',payTipHold:'Tips held at counter',paySubsidy:'Shop top-up',payOrderBonus:'Booking bonus',payOldAdj:'Advance / deduction / bonus',payManual:'Manual difference'},
+  lang:'Language',bindWait:'Binding this phone…',bindOk:'This phone is bound. Opening this page will take you straight to check-in.',bindExpired:'This bind link has expired. Ask a supervisor for a new one.',bindUsed:'This bind link was already used. Ask a supervisor for a new one.',bindMissing:'Bind link not found.',bindRevoked:'This bind was cancelled. Ask a supervisor for a new one.',bindAnon:'Device binding is not enabled. Use Google or your ID and password.',bindNeedOut:'Please sign out first, then scan on this phone.',left:'This number has left and cannot check in. Ask a supervisor to restore, then bind a new phone.',boundTag:'This device is bound',payTitle:'Today’s payout',payHint:'Please confirm you received today’s cash.',payNone:'No payout record yet today.',payOk:'Confirm received',payBad:'Amount is wrong',payNote:'Add a short note if the amount is wrong',payConfirmed:'You confirmed receipt of',payDisputed:'A dispute was sent. Please wait.',payNeedNote:'Please add a short note if the amount is wrong.',payRecent:'Recent confirmations',payNet:'Net pay',payTai:'Table pay',payIntro:'Agency fee',payHold:'Counter deposit returned',payTipHold:'Tips held at counter',paySubsidy:'Shop top-up',payOrderBonus:'Booking bonus',payOldAdj:'Advance / deduction / bonus',payManual:'Manual difference',checkinBtn:'Check in',earlyOff:'Leave early',normalOff:'Clock out',earlyOk:'Early leave recorded.',normalOk:'Clock-out recorded.',earlyReason:'Reason (optional)',statEarly:'Left early today',statNormal:'Clocked out today',cancelOff:'Cancel check-in'},
  th:{brand:'เช็กอินพนักงาน',login:'เข้าสู่ระบบเพื่อเช็กอิน',id:'รหัสพนักงาน',pw:'รหัสผ่าน',go:'เข้าสู่ระบบ',google:'เข้าสู่ระบบด้วย Google',apple:'เข้าสู่ระบบด้วย Apple',or:'หรือใช้รหัสและรหัสผ่าน',
   wait:'บัญชีถูกสร้างแล้ว รอผู้จัดการอนุมัติ',editName:'แก้ชื่อที่แสดง',namePh:'ชื่อที่แสดง',saveName:'บันทึกชื่อ',saved:'อัปเดตชื่อแล้ว',
   out:'ออกจากระบบ',hello:'สวัสดี ',today:'วันทำการ',clock:'ตอนนี้',on:'เช็กอิน',off:'ยกเลิกเช็กอิน',
@@ -143,7 +143,7 @@ const I18N={
   unverified:'ยังไม่ได้ตั้งตำแหน่งเช็กอิน รายการนี้จะถูกทำเครื่องหมายว่ายังไม่ตรวจตำแหน่ง',geoNeed:'กรุณาอนุญาตการระบุตำแหน่งแล้วลองใหม่',
   distLabel:'ระยะ',allowR:'รัศมีที่อนุญาต',unverifiedTag:'ยังไม่ตรวจตำแหน่ง',inRange:'อยู่ในระยะเช็กอิน',
   fail:'ล้มเหลว: ',net:'เน็ตมีปัญหา ลองใหม่',bad:'รหัสหรือรหัสผ่านผิด',
-  lang:'ภาษา',bindWait:'กำลังผูกโทรศัพท์นี้…',bindOk:'ผูกเครื่องแล้ว ครั้งหน้าเปิดหน้านี้จะเข้าเช็กอินทันที',bindExpired:'ลิงก์หมดอายุแล้ว ให้หัวหน้าสร้างใหม่',bindUsed:'ลิงก์นี้ใช้ไปแล้ว ให้หัวหน้าสร้างใหม่',bindMissing:'ไม่พบลิงก์ผูกเครื่อง',bindRevoked:'การผูกถูกยกเลิก ให้หัวหน้าสร้างใหม่',bindAnon:'ยังไม่เปิดการผูกเครื่อง ใช้ Google หรือรหัส',bindNeedOut:'ให้ออกจากระบบก่อน แล้วสแกนด้วยโทรศัพท์นี้',left:'หมายเลขนี้ลาออกแล้ว เช็กอินไม่ได้ ให้หัวหน้าคืนสถานะแล้วผูกเครื่องใหม่',boundTag:'เครื่องนี้ผูกแล้ว',payTitle:'รับเงินวันนี้',payHint:'กรุณายืนยันว่าหัวหน้าได้มอบเงินของวันนี้ให้คุณแล้ว',payNone:'วันนี้ยังไม่มีรายการจ่ายเงิน เมื่อหัวหน้าทำเครื่องหมายว่าจ่ายแล้ว จะแสดงจำนวนเงินที่นี่',payOk:'ยืนยันว่าได้รับเงินแล้ว',payBad:'จำนวนเงินไม่ถูกต้อง',payNote:'หมายเหตุ หากจำนวนเงินไม่ถูกต้อง',payConfirmed:'คุณยืนยันแล้วว่าได้รับ',payDisputed:'ส่งข้อโต้แย้งแล้ว กรุณารอการดำเนินการ',payNeedNote:'หากจำนวนเงินไม่ถูกต้อง กรุณากรอกหมายเหตุสั้นๆ',payRecent:'การยืนยันล่าสุด',payNet:'รับสุทธิ',payTai:'ค่าโต๊ะ',payIntro:'ค่าแนะนำ',payHold:'เงินฝากเคาน์เตอร์',payTipHold:'ทิปฝากเคาน์เตอร์',paySubsidy:'ร้านสนับสนุนเพิ่ม',payOrderBonus:'โบนัสจอง',payOldAdj:'เบิก / หัก / โบนัส',payManual:'ส่วนต่างกรอกมือ'}
+  lang:'ภาษา',bindWait:'กำลังผูกโทรศัพท์นี้…',bindOk:'ผูกเครื่องแล้ว ครั้งหน้าเปิดหน้านี้จะเข้าเช็กอินทันที',bindExpired:'ลิงก์หมดอายุแล้ว ให้หัวหน้าสร้างใหม่',bindUsed:'ลิงก์นี้ใช้ไปแล้ว ให้หัวหน้าสร้างใหม่',bindMissing:'ไม่พบลิงก์ผูกเครื่อง',bindRevoked:'การผูกถูกยกเลิก ให้หัวหน้าสร้างใหม่',bindAnon:'ยังไม่เปิดการผูกเครื่อง ใช้ Google หรือรหัส',bindNeedOut:'ให้ออกจากระบบก่อน แล้วสแกนด้วยโทรศัพท์นี้',left:'หมายเลขนี้ลาออกแล้ว เช็กอินไม่ได้ ให้หัวหน้าคืนสถานะแล้วผูกเครื่องใหม่',boundTag:'เครื่องนี้ผูกแล้ว',payTitle:'รับเงินวันนี้',payHint:'กรุณายืนยันว่าหัวหน้าได้มอบเงินของวันนี้ให้คุณแล้ว',payNone:'วันนี้ยังไม่มีรายการจ่ายเงิน เมื่อหัวหน้าทำเครื่องหมายว่าจ่ายแล้ว จะแสดงจำนวนเงินที่นี่',payOk:'ยืนยันว่าได้รับเงินแล้ว',payBad:'จำนวนเงินไม่ถูกต้อง',payNote:'หมายเหตุ หากจำนวนเงินไม่ถูกต้อง',payConfirmed:'คุณยืนยันแล้วว่าได้รับ',payDisputed:'ส่งข้อโต้แย้งแล้ว กรุณารอการดำเนินการ',payNeedNote:'หากจำนวนเงินไม่ถูกต้อง กรุณากรอกหมายเหตุสั้นๆ',payRecent:'การยืนยันล่าสุด',payNet:'รับสุทธิ',payTai:'ค่าโต๊ะ',payIntro:'ค่าแนะนำ',payHold:'เงินฝากเคาน์เตอร์',payTipHold:'ทิปฝากเคาน์เตอร์',paySubsidy:'ร้านสนับสนุนเพิ่ม',payOrderBonus:'โบนัสจอง',payOldAdj:'เบิก / หัก / โบนัส',payManual:'ส่วนต่างกรอกมือ',checkinBtn:'เช็กอิน',earlyOff:'เลิกงานก่อน',normalOff:'เลิกงานตามเวลา',earlyOk:'บันทึกว่าเลิกงานก่อนแล้ว',normalOk:'บันทึกว่าเลิกงานแล้ว',earlyReason:'เหตุผล (ไม่บังคับ)',statEarly:'วันนี้เลิกงานก่อนแล้ว',statNormal:'วันนี้เลิกงานแล้ว',cancelOff:'ยกเลิกเช็กอิน'}
 };
 const LANGS=[['zh','中文'],['vi','Tiếng Việt'],['en','English'],['th','ไทย']];
 function detectLang(){return 'zh'}
@@ -541,66 +541,108 @@ function getPosition(){
   });
 }
 
-async function punch(on,forId){
+async function punch(action,forId){
   const staff=isCadre(G.prof);
   const g=staff?(G.roster||[]).find(x=>String(x.id)===String(forId||G.pickId)) : G.prof;
   const id=staff?String(forId||G.pickId||'').trim():girlIdOf(G.prof);
   if(!id){G.msg=staff?T('pickFirst'):T('noLink');G.msgVi='';draw();return}
   if(!staff&&G.prof&&(G.prof.gone||G.prof.disabled)){G.msg=T('left');G.msgVi=(I18N.vi&&I18N.vi.left)||'';draw();return}
+  const isIn=action===true||action==='in'||action==='on';
+  const isCancel=action===false||action==='cancel'||action==='off';
+  const isEarly=action==='early';
+  const isNormal=action==='normal';
+  const isClockOut=isEarly||isNormal;
   const day=bizDay(Date.now());
   G.day=day;
   const bid=(G.prof&&G.prof.branchId)||'xindian';
   const plc=placesOfBranch(bid);
   const rec={
-    uid:G.user.uid,girlId:id,name:staff?((g&&(g.name||g.nm))||id):(G.prof.name||id),day,on,at:Date.now(),
+    uid:G.user.uid,girlId:id,name:staff?((g&&(g.name||g.nm))||id):(G.prof.name||id),day,on:!!isIn,at:Date.now(),
     src:staff?'staff':'self',by:staff?(G.prof.name||G.prof.staffId||''):'',tz:'Asia/Taipei',
     branchId:bid
   };
+  if(rec.name==='特殊')rec.name='冠廷';
   if(staff&&(G.prof.girlId||G.prof.test)&&String(id)===String(G.prof.girlId||'T57')){rec.test=true;rec.src='test'}
   if(staff){rec.geoStatus='staff'}
 
-  if(on&&!staff){
-    if(plc.open===false){G.msg=T('closed');G.msgVi=(I18N.vi&&I18N.vi.closed)||'';draw();return}
+  async function attachGeo(prefix,required){
+    if(staff)return true;
+    if(plc.open===false&&isIn){G.msg=T('closed');G.msgVi=(I18N.vi&&I18N.vi.closed)||'';draw();return false}
     const needGeo=!!(plc.locations&&plc.locations.length);
-    G.msg=T('locating');G.msgVi=(I18N.vi&&I18N.vi.locating)||'';draw();
+    if(isIn){G.msg=T('locating');G.msgVi=(I18N.vi&&I18N.vi.locating)||'';draw()}
     const pos=await getPosition();
-    if(needGeo&&pos.error){G.msg=pos.error||T('geoNeed');G.msgVi=(I18N.vi&&I18N.vi.geoNeed)||'';draw();return}
+    if(required&&needGeo&&pos.error){G.msg=pos.error||T('geoNeed');G.msgVi=(I18N.vi&&I18N.vi.geoNeed)||'';draw();return false}
     if(!pos.error&&isFinite(pos.lat)&&isFinite(pos.lng)){
-      rec.lat=+pos.lat.toFixed(7);rec.lng=+pos.lng.toFixed(7);rec.accuracy=pos.accuracy||0;rec.posTs=pos.posTs||Date.now();
+      rec[prefix+'lat']=+pos.lat.toFixed(7);rec[prefix+'lng']=+pos.lng.toFixed(7);rec[prefix+'accuracy']=pos.accuracy||0;rec[prefix+'posTs']=pos.posTs||Date.now();
       if(needGeo){
         const near=nearestPlace(pos.lat,pos.lng,plc.locations);
         const dist=near?Math.round(near.distM):null;
-        rec.distM=dist;rec.inRange=!!(near&&near.inRange);
-        rec.locId=near&&near.loc&&near.loc.id||'';rec.locName=near&&near.loc&&near.loc.name||'';
-        rec.radiusM=near?near.radiusM:100;
-        if(!near||!near.inRange){
+        rec[prefix+'distM']=dist;rec[prefix+'inRange']=!!(near&&near.inRange);
+        rec[prefix+'locId']=near&&near.loc&&near.loc.id||'';rec[prefix+'locName']=near&&near.loc&&near.loc.name||'';
+        rec[prefix+'radiusM']=near?near.radiusM:100;
+        if(prefix===''){
+          rec.lat=rec[prefix+'lat'];rec.lng=rec[prefix+'lng'];rec.accuracy=rec[prefix+'accuracy'];rec.posTs=rec[prefix+'posTs'];
+          rec.distM=dist;rec.inRange=rec.inRange;rec.locId=rec.locId;rec.locName=rec.locName;rec.radiusM=rec.radiusM;
+        }
+        if(required&&(!near||!near.inRange)){
           rec.flags=['超出範圍'];rec.geoStatus='outside';
           const d=dist!=null?dist:'—',r=near?near.radiusM:100;
           G.msg=T('tooFar')+'（'+T('distLabel')+' '+d+' 公尺，'+T('allowR')+' '+r+' 公尺）';
           G.msgVi=((I18N.vi&&I18N.vi.tooFar)||'')+' ('+d+' m / '+r+' m)';
-          G.geoErr={dist:d,radius:r};draw();return;
+          G.geoErr={dist:d,radius:r};draw();return false;
         }
-        rec.flags=[];rec.geoStatus='ok';
-      }else{
+        rec[prefix+'geoStatus']=(near&&near.inRange)?'ok':'outside';
+        if(prefix===''){rec.flags=[];rec.geoStatus='ok'}
+      }else if(prefix===''){
         rec.flags=['未驗證位置'];rec.geoStatus='unverified';rec.inRange=null;rec.distM=null;
+      }else{
+        rec[prefix+'geoStatus']='unverified';
       }
-    }else{
+    }else if(prefix===''){
       rec.flags=['未驗證位置'];rec.geoStatus='unverified';
     }
+    return true;
   }
 
-  if(!on){rec.cancelAt=Date.now();rec.cancelReq=true}
+  if(isIn&&!staff){
+    if(!(await attachGeo('',true)))return;
+  }
+  if(isClockOut&&!staff){
+    await attachGeo('off',false);
+    rec.offLat=rec.offlat;rec.offLng=rec.offlng;rec.offAccuracy=rec.offaccuracy;rec.offDistM=rec.offdistM;rec.offInRange=rec.offinRange;rec.offLocName=rec.offlocName;rec.offGeoStatus=rec.offgeoStatus;
+  }
+
+  if(isCancel){rec.on=false;rec.cancelAt=Date.now();rec.cancelReq=true;rec.offKind=null}
+  if(isClockOut){
+    rec.on=false;rec.cancelReq=false;rec.offKind=isEarly?'early':'normal';rec.offAt=Date.now();
+    rec.offSrc=rec.src;rec.offBy=rec.by||((G.prof&&(G.prof.name||G.prof.staffId))||'');
+    if(rec.offBy==='特殊')rec.offBy='冠廷';
+    const reasonEl=document.getElementById('offReason');
+    rec.offReason=reasonEl?String(reasonEl.value||'').trim().slice(0,200):(G.offReason||'');
+  }
   try{
     await setDoc(doc(db,'girlCheckin',day+'_'+id),rec,{merge:true});
-    G.msg=on?(rec.geoStatus==='unverified'?T('onOk')+'（'+T('unverifiedTag')+'）':T('onOk')):T('offOk');
-    G.msgVi=on?(rec.geoStatus==='unverified'?((I18N.vi&&I18N.vi.onOk)||'')+' ('+((I18N.vi&&I18N.vi.unverifiedTag)||'')+')':((I18N.vi&&I18N.vi.onOk)||'')):((I18N.vi&&I18N.vi.offOk)||'');
+    if(isIn){
+      G.msg=rec.geoStatus==='unverified'?T('onOk')+'（'+T('unverifiedTag')+'）':T('onOk');
+      G.msgVi=rec.geoStatus==='unverified'?((I18N.vi&&I18N.vi.onOk)||'')+' ('+((I18N.vi&&I18N.vi.unverifiedTag)||'')+')':((I18N.vi&&I18N.vi.onOk)||'');
+    }else if(isClockOut){
+      G.msg=isEarly?T('earlyOk'):T('normalOk');
+      G.msgVi=isEarly?((I18N.vi&&I18N.vi.earlyOk)||''):((I18N.vi&&I18N.vi.normalOk)||'');
+    }else{
+      G.msg=T('offOk');
+      G.msgVi=(I18N.vi&&I18N.vi.offOk)||'';
+    }
     G.geoErr=null;
-    // 實際能不能取消（已有番）由排檯端自動判斷；若被標成需幹部，snapshot 會回來顯示
   }catch(e){G.msg=T('fail')+(e.code||e.message);G.msgVi=''}
   draw();
 }
 
-
+function triBtn(labelKey){
+  const zh=T(labelKey);
+  const vi=(I18N.vi&&I18N.vi[labelKey])||'';
+  const th=(I18N.th&&I18N.th[labelKey])||'';
+  return esc(zh)+(vi?`<span class=vi>${esc(vi)}</span>`:'')+(th?`<span class=th>${esc(th)}</span>`:'');
+}
 
 function payItemText(it){
   const map={tai:'payTai',intro:'payIntro',hold:'payHold',tipHold:'payTipHold',subsidy:'paySubsidy',order:'payOrderBonus',adj:'payOldAdj',manual:'payManual'};
@@ -687,12 +729,18 @@ function draw(){
     <div class=clock>${T('today')} <b>${esc(day)}</b> · ${T('clock')} ${hm(Date.now())}（07:10 ${lang==='zh'?'營業日分界':'cut'}）</div>
     <div class=card>
       <h2>${T('hello')}${esc(p.name||'')}</h2>
-      <div class="${on?'ok':'hint'}">${on?T('statOn'):T('statOff')}${G.checkin&&G.checkin.at?' · '+hm(G.checkin.at):''}${geoNote?' · '+esc(geoNote):''}</div>
+      <div class="${on?'ok':'hint'}">${on?T('statOn'):(G.checkin&&G.checkin.offKind==='early'?T('statEarly'):G.checkin&&G.checkin.offKind==='normal'?T('statNormal'):T('statOff'))}${G.checkin&&(on?G.checkin.at:G.checkin.offAt||G.checkin.at)?' · '+hm(on?G.checkin.at:(G.checkin.offAt||G.checkin.at)):''}${geoNote?' · '+esc(geoNote):''}</div>
       ${closed?`<div class=warn>${T('closed')}<span class=vi>${esc((I18N.vi&&I18N.vi.closed)||'')}</span></div>`:''}
       ${blocked?`<div class=warn>${T('offHold')}</div>`:''}
       ${G.msg?`<div class="${msgWarn?'warn':'ok'}">${esc(G.msg)}${G.msgVi?`<span class=vi>${esc(G.msgVi)}</span>`:''}</div>`:''}
       ${girlIdOf(p)?'':`<div class=warn>${T('noLink')}</div>`}
-      <button class="big ${on?'b-off':'b-on'}" type=button id=bGo ${girlIdOf(p)&&!(!on&&closed)?'':'disabled'}>${on?T('off'):T('on')}</button>
+      ${!on?`<button class="big b-on" type=button id=bGo ${girlIdOf(p)&&!closed?'':'disabled'}>${triBtn('checkinBtn')}</button>`
+        :`<button class="big b-early" type=button id=bEarly ${girlIdOf(p)?'':'disabled'}>${triBtn('earlyOff')}</button>
+          <button class="big b-normal" type=button id=bNormal ${girlIdOf(p)?'':'disabled'}>${triBtn('normalOff')}</button>
+          <label class=hint style="display:block;margin-top:8px">${T('earlyReason')}
+            <input id=offReason type=text maxlength=200 placeholder="${esc(T('earlyReason'))}" style="width:100%;min-height:44px;margin-top:6px;box-sizing:border-box;font-size:16px;border-radius:10px;border:0;padding:8px">
+          </label>
+          <button class="btn s" type=button id=bCancel style="margin-top:8px;width:100%">${triBtn('cancelOff')}</button>`}
     </div>
     <div class=card>
       <h2>${T('myTai')}（${esc(day)}）</h2>
@@ -703,7 +751,10 @@ function draw(){
       <button type=button id=bName>${T('editName')}</button>
       <button type=button id=bOut>${T('out')}</button>
     </div>`;
-  $('bGo').onclick=()=>punch(!on);
+  const bGo=$('bGo');if(bGo)bGo.onclick=()=>punch('in');
+  const bEarly=$('bEarly');if(bEarly)bEarly.onclick=()=>punch('early');
+  const bNormal=$('bNormal');if(bNormal)bNormal.onclick=()=>punch('normal');
+  const bCancel=$('bCancel');if(bCancel)bCancel.onclick=()=>punch('cancel');
   const pOk=$('payOk');if(pOk)pOk.onclick=()=>confirmMyPayout(false);
   const pBad=$('payBad');if(pBad)pBad.onclick=()=>confirmMyPayout(true);
   $('bName').onclick=setName;
@@ -731,8 +782,13 @@ function drawStaff(){
         ${roster.map(g=>`<option value="${esc(g.id)}" ${String(g.id)===String(pick)?'selected':''}>${esc(g.id)} ${esc(nm(g))}${onIds.has(String(g.id))?' · '+T('statOn'):''}</option>`).join('')}
       </select>
       ${G.msg?`<div class=ok style="margin-top:8px">${esc(G.msg)}</div>`:''}
-      <button class="big b-on" type=button id=bOn ${pick?'':'disabled'}>${T('forHer')}${T('on')}</button>
-      <button class="big b-off" type=button id=bOff ${pick?'':'disabled'}>${T('forHer')}${T('off')}</button>
+      <button class="big b-on" type=button id=bOn ${pick?'':'disabled'}>${T('forHer')}${triBtn('checkinBtn')}</button>
+      <button class="big b-early" type=button id=bEarly ${pick?'':'disabled'}>${T('forHer')}${triBtn('earlyOff')}</button>
+      <button class="big b-normal" type=button id=bNormal ${pick?'':'disabled'}>${T('forHer')}${triBtn('normalOff')}</button>
+      <label class=hint style="display:block;margin-top:8px">${T('earlyReason')}
+        <input id=offReason type=text maxlength=200 placeholder="${esc(T('earlyReason'))}" style="width:100%;min-height:44px;margin-top:6px;box-sizing:border-box;font-size:16px;border-radius:10px;border:0;padding:8px">
+      </label>
+      <button class="btn s" type=button id=bOff ${pick?'':'disabled'} style="width:100%;margin-top:8px">${T('forHer')}${triBtn('cancelOff')}</button>
     </div>
     ${G.prof.girlId||G.prof.test?`<div class=card><h2>${T('testSelf')}（${esc(G.prof.girlId||'T57')}）</h2>
       <p class=hint>${T('testSelfHint')}</p>
@@ -748,11 +804,13 @@ function drawStaff(){
       <button type=button id=bOut>${T('out')}</button>
     </div>`;
   $('gPick').onchange=e=>{G.pickId=e.target.value;draw()};
-  $('bOn').onclick=()=>punch(true,G.pickId);
-  $('bOff').onclick=()=>punch(false,G.pickId);
+  const bOn=$('bOn');if(bOn)bOn.onclick=()=>punch('in',G.pickId);
+  const bEarlyS=$('bEarly');if(bEarlyS)bEarlyS.onclick=()=>punch('early',G.pickId);
+  const bNormalS=$('bNormal');if(bNormalS)bNormalS.onclick=()=>punch('normal',G.pickId);
+  const bOff=$('bOff');if(bOff)bOff.onclick=()=>punch('cancel',G.pickId);
   const tOn=$('tOn'),tOff=$('tOff');
-  if(tOn)tOn.onclick=()=>punch(true,G.prof.girlId||'T57');
-  if(tOff)tOff.onclick=()=>punch(false,G.prof.girlId||'T57');
+  if(tOn)tOn.onclick=()=>punch('in',G.prof.girlId||'T57');
+  if(tOff)tOff.onclick=()=>punch('cancel',G.prof.girlId||'T57');
   $('bName').onclick=setName;
   $('bOut').onclick=()=>{if(confirm('確定登出？'))signOut(auth)};
 }

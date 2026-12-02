@@ -512,6 +512,7 @@ function patchHistAfterImport(d){
     if((S.checkin||{})[d])h.checkin=(S.checkin[d]||[]).slice();
     h.att=Object.assign({},h.att||{},(S.att||{})[d]||{});
     if((S.clockOut||{})[d])h.clockOut=Object.assign({},h.clockOut||{},S.clockOut[d]);
+    if((S.clockOutMeta||{})[d])h.clockOutMeta=Object.assign({},h.clockOutMeta||{},S.clockOutMeta[d]);
     if(typeof girlDay==='function'){
       h.girls=h.girls||{};
       const ids=new Set(Object.keys(h.girls||{}));

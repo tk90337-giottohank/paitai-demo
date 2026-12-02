@@ -35,7 +35,9 @@
     '仲介介紹費報表':'Báo cáo phí môi giới',
     '櫃檯寄放／店家補貼':'Gửi quầy / hỗ trợ',
     '櫃檯寄放／補貼':'Gửi quầy / hỗ trợ',
-    '新增寄放／補貼':'Thêm gửi quầy / hỗ trợ'
+    '新增寄放／補貼':'Thêm gửi quầy / hỗ trợ',
+    '提早下班':'Về sớm',
+    '小姐報班統計':'Thống kê điểm danh'
   };
 
   const stack=[];

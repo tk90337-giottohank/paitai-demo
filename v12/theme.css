@@ -195,6 +195,8 @@ body.page-girl, html:has(body.page-girl), .page-girl{
 .page-girl .hint, body.page-girl .hint,.page-girl .clock, body.page-girl .clock{color:var(--muted)}
 .page-girl .b-on, body.page-girl .b-on{background:var(--avail);color:#102018}
 .page-girl .b-off, body.page-girl .b-off{background:var(--pause);color:#f7efef}
+.page-girl .b-early, body.page-girl .b-early{background:#8a4a10;color:#fff8ee}
+.page-girl .b-normal, body.page-girl .b-normal{background:#1a3358;color:#eef4ff}
 .page-girl .b-out, body.page-girl .b-out{background:var(--btn-s);color:var(--on-s)}
 .page-girl #ov, body.page-girl #ov{background:var(--bg)}
 .page-girl #ov .box, body.page-girl #ov .box{background:var(--surface);color:var(--text)}
@@ -488,3 +490,15 @@ button.roster-sort.on{box-shadow:0 0 0 2px #fff;filter:brightness(1.08)}
 @media (max-width:360px){
   #girls.roster-grid, .gb-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* ---- v12.37 報班／提早下班／正常下班 ---- */
+.gchip.is-early{background:#5a2a18;color:#fed}
+.gchip.is-offdone{background:#1e3a3a;color:#cfe}
+.roster-detail-h .gchip-st.is-early{background:#5a2a18}
+.roster-detail-h .gchip-st.is-offdone{background:#1e3a3a}
+.roster-off-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.act-box{flex:1 1 30%;min-width:96px;min-height:56px;padding:8px 10px;border:2px solid #667;border-radius:12px;background:#2a2e38;color:#eee;font-weight:800;font-size:16px;cursor:pointer;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2}
+.act-box .vi{display:block;font-size:72%;font-weight:400;opacity:.75;margin-top:2px}
+.act-box.act-in{background:#1a4a32;border-color:#3d8;color:#dff}
+.act-box.act-early{background:#5a3a10;border-color:#e9a;color:#fed}
+.act-box.act-normal{background:#1a3358;border-color:#6af;color:#def}
