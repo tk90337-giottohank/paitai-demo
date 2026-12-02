@@ -1,5 +1,6 @@
 rules_version = '2';
-// 排檯系統 paitai-system — Firestore 安全規則（v12.33）
+// 排檯系統 paitai-system — Firestore 安全規則（v12.35）
+// v12.35 仲介介紹費設定（店長+ 可寫）與櫃檯加減／介紹費報表（幹部+）；已鎖定發放仍不可改原金額
 // v12.33 當日領錢簽收：本人只能寫自己的確認欄；確認後金額鎖定
 // v12.32 裝置綁定／離職解除綁定；小姐只讀自己當日台數；坐台／報班統計僅幹部以上；排檯表照片除老闆+不可刪
 // 角色：小姐/少爺=1 < 幹部=2 < 經理=3 < 店長=4 < 老闆=5 < 特殊（冠廷）=6；tv=唯讀看板（0）；pending=待核准（0）
@@ -558,6 +559,69 @@ service cloud.firestore {
         && request.resource.data.by == request.auth.uid
         && request.resource.data.action is string;
       allow update, delete: if false;
+    }
+
+
+    // v12.35 仲介介紹費預設單價（店長以上可改；幹部以上可讀）
+    match /config/paySettings {
+      allow read: if lvl() >= 2;
+      allow create, update: if lvl() >= 4
+        && request.resource.data.introFeeRate is number
+        && request.resource.data.introFeeRate >= 0
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+    // v12.35 每位小姐（分店＋編號）介紹費開關與單價；自 effectiveFrom 起算，歷史只新增
+    match /girlPaySettings/{id} {
+      allow read: if lvl() >= 2;
+      allow create, update: if lvl() >= 4
+        && request.resource.data.branchId is string
+        && request.resource.data.girlId is string
+        && request.resource.data.introOn is bool
+        && request.resource.data.rate is number
+        && request.resource.data.rate >= 0
+        && request.resource.data.effectiveFrom is string
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+      match /history/{hid} {
+        allow read: if lvl() >= 2;
+        allow create: if lvl() >= 4
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.effectiveFrom is string;
+        allow update, delete: if false;
+      }
+    }
+    // v12.35 當日櫃檯寄放／小費寄放／店家補貼（幹部+；作廢不刪；已鎖定發放的更正仍走 adjustments）
+    match /girlPayDays/{id} {
+      allow read: if lvl() >= 2;
+      allow create: if lvl() >= 2
+        && request.resource.data.day is string
+        && request.resource.data.branchId is string
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow update: if lvl() >= 2
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.branchId == resource.data.branchId;
+      allow delete: if false;
+      match /lines/{lid} {
+        allow read: if lvl() >= 2;
+        allow create: if lvl() >= 2
+          && request.resource.data.girlId is string
+          && request.resource.data.type in ['hold', 'tipHold', 'subsidy']
+          && request.resource.data.amt is number
+          && request.resource.data.amt > 0
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.day is string
+          && request.resource.data.note is string
+          && (request.resource.data.type != 'subsidy' || request.resource.data.note.size() > 0);
+        allow update: if lvl() >= 2
+          && request.resource.data.day == resource.data.day
+          && request.resource.data.girlId == resource.data.girlId
+          && request.resource.data.type == resource.data.type
+          && request.resource.data.amt == resource.data.amt
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['voided', 'voidedAt', 'voidedBy', 'voidedByName', 'voidedAtTaipei']);
+        allow delete: if false;
+      }
     }
 
     match /audit/{id} {

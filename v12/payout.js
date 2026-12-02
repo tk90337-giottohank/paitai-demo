@@ -1,4 +1,4 @@
-// v12.34 當日領錢簽收（小姐／少爺／公主；幹部發放、本人或現場確認）
+// v12.35 當日領錢簽收（仲介介紹費、櫃檯寄放與店家補貼）（小姐／少爺／公主；幹部發放、本人或現場確認）
 (function(global){
 function lvNow(){
   try{if(global.Cloud&&typeof Cloud.lv==='function'){const n=Cloud.lv();if(n||n===0)return n}}catch(e){}
@@ -69,21 +69,82 @@ function girlCandidates(day){
     return false;
   });
 }
+function defaultIntroRate(){
+  const n=Math.round(+(ST.payCfg&&ST.payCfg.introFeeRate));
+  return Number.isFinite(n)&&n>=0?n:100;
+}
+function settingFor(girlId,day){
+  const bid=bidNow();
+  const sid=bid+'_'+String(girlId);
+  const cur=(ST.settings||[]).find(s=>String(s.girlId)===String(girlId)&&(s.branchId===bid||!s.branchId))||null;
+  const hist=ST.settingHist[sid]||(cur&&ST.settingHist[cur.id])||[];
+  const periods=[];
+  hist.forEach(h=>periods.push(h));
+  if(cur)periods.push(cur);
+  const ok=periods.filter(p=>p&&p.effectiveFrom&&String(p.effectiveFrom)<=String(day))
+    .sort((a,b)=>String(a.effectiveFrom).localeCompare(b.effectiveFrom)||((+a.at||+a.updatedAt||0)-(+b.at||+b.updatedAt||0)));
+  const p=ok[ok.length-1];
+  const def=defaultIntroRate();
+  if(!p||!p.introOn)return {on:false,rate:def,agentName:'',agentCode:'',effectiveFrom:p&&p.effectiveFrom||''};
+  const rate=Math.round(+p.rate);
+  return {on:true,rate:Number.isFinite(rate)&&rate>=0?rate:def,agentName:p.agentName||'',agentCode:p.agentCode||'',effectiveFrom:p.effectiveFrom||''};
+}
+function linesOf(girlId,day){
+  return (ST.lines||[]).filter(l=>String(l.girlId)===String(girlId)&&(!day||l.day===day)&&!l.voided);
+}
+function lineSums(girlId,day){
+  const L=linesOf(girlId,day);
+  const sum=ty=>L.filter(l=>l.type===ty).reduce((a,x)=>a+(+x.amt||0),0);
+  return {hold:sum('hold'),tipHold:sum('tipHold'),subsidy:sum('subsidy'),list:L};
+}
+const PAY_KEYS={
+  tai:{zh:'台費金額',vi:'Tiền bàn',th:'ค่าโต๊ะ'},
+  intro:{zh:'介紹費',vi:'Phí môi giới',th:'ค่าแนะนำ'},
+  hold:{zh:'寄放櫃檯',vi:'Tiền gửi quầy',th:'เงินฝากเคาน์เตอร์'},
+  tipHold:{zh:'小費寄放',vi:'Tip gửi quầy',th:'ทิปฝากเคาน์เตอร์'},
+  subsidy:{zh:'店家補貼',vi:'Cửa hàng hỗ trợ',th:'ร้านสนับสนุนเพิ่ม'},
+  order:{zh:'訂番獎金',vi:'Thưởng đặt bàn',th:'โบนัสจอง'},
+  adj:{zh:'預支／扣款／獎金',vi:'Tạm ứng / khấu trừ / thưởng',th:'เบิก / หัก / โบนัส'},
+  manual:{zh:'手填差額',vi:'Chênh lệch điền tay',th:'ส่วนต่างกรอกมือ'}
+};
+function payItem(key,amt,extra){
+  const m=PAY_KEYS[key]||{zh:key,vi:'',th:''};
+  const label=m.zh+(extra||'');
+  return {key,label,labelVi:m.vi,labelTh:m.th,amt:Math.round(+amt||0)};
+}
+function itemAmt(items,key){
+  return (items||[]).filter(it=>it&&it.key===key).reduce((a,x)=>a+(+x.amt||0),0);
+}
+function formatPayItem(it){
+  const zh=esc((it&&it.label)||(PAY_KEYS[it&&it.key]||{}).zh||'項目');
+  const vi=esc((it&&it.labelVi)||(PAY_KEYS[it&&it.key]||{}).vi||'');
+  return vi?zh+'<span class=vi>'+vi+'</span>':zh;
+}
 function girlSuggest(id,day){
   const items=[];
-  let amount=0,tai=0,rate=0;
+  let amount=0,tai=0,rate=0,manual=false;
   try{
     if(typeof girlDay==='function'){
       const r=girlDay(id,day);
       tai=+r.tai||0;rate=+(typeof C==='function'&&C().girlTaiRate)||0;
-      if(r.taiAmt)items.push({label:'台數金額（'+tai+' 台 × '+rate+'）',amt:+r.taiAmt||0});
-      else if(tai)items.push({label:'台數 '+tai+'（每台抽成'+(rate?' '+rate+' 元':'尚未設定')+'）',amt:rate?tai*rate:0});
-      if(r.obAmt)items.push({label:'訂番獎金 × '+(r.obN||0),amt:+r.obAmt||0});
-      if(r.adjAmt)items.push({label:'預支／扣款／獎金',amt:+r.adjAmt||0});
-      amount=Math.round(+r.total||0);
+      const taiAmt=r.taiAmt!=null&&rate?+r.taiAmt:(rate?tai*rate:0);
+      if(rate)items.push(payItem('tai',taiAmt,'（'+tai+' 台 × '+rate+'）'));
+      else if(tai){items.push(payItem('tai',0,'（'+tai+' 台，每台抽成尚未設定）'));manual=true}
+      else items.push(payItem('tai',0));
+      if(r.obAmt)items.push(payItem('order',+r.obAmt||0,' × '+(r.obN||0)));
+      if(r.adjAmt)items.push(payItem('adj',+r.adjAmt||0));
     }
   }catch(e){}
-  return {amount,items,tai,rate,manual:!amount};
+  const stg=settingFor(id,day);
+  const intro=stg.on?-(tai*(+stg.rate||0)):0;
+  if(stg.on)items.push(payItem('intro',intro,'（'+tai+' 台 × '+stg.rate+(stg.agentName?'，'+stg.agentName:'')+'）'));
+  const ls=lineSums(id,day);
+  if(ls.hold)items.push(payItem('hold',ls.hold));
+  if(ls.tipHold)items.push(payItem('tipHold',ls.tipHold));
+  if(ls.subsidy)items.push(payItem('subsidy',ls.subsidy));
+  amount=Math.round(items.reduce((a,x)=>a+(+x.amt||0),0));
+  if(!rate&&!amount&&!stg.on&&!ls.hold&&!ls.tipHold&&!ls.subsidy)manual=true;
+  return {amount,items,tai,rate,manual,intro,introOn:!!stg.on,introRate:stg.on?stg.rate:0,agentName:stg.agentName||'',hold:ls.hold,tipHold:ls.tipHold,subsidy:ls.subsidy};
 }
 function staffOnShift(day){
   const all=(global.S&&S.staff)||[];
@@ -115,14 +176,33 @@ function staffSuggest(id,day){
   return {amount,items,manual};
 }
 
-const ST={day:'',tab:'all',list:[],busy:false,err:'',msg:'',cur:null,mine:[],spot:null};
+const ST={day:'',tab:'all',list:[],busy:false,err:'',msg:'',cur:null,mine:[],spot:null,payCfg:null,settings:[],settingHist:{},lines:[],introMonth:''};
 
+async function loadPayMeta(day){
+  const bid=bidNow();
+  ST.payCfg={introFeeRate:100};
+  ST.settings=[];ST.lines=[];
+  if(!global.Cloud)return;
+  const jobs=[];
+  if(typeof Cloud.getPaySettings==='function')jobs.push(Cloud.getPaySettings().then(v=>{ST.payCfg=v||ST.payCfg}).catch(()=>{}));
+  if(typeof Cloud.listGirlPaySettings==='function')jobs.push(Cloud.listGirlPaySettings(bid).then(v=>{ST.settings=v||[]}).catch(()=>{}));
+  if(typeof Cloud.listGirlPayLines==='function')jobs.push(Cloud.listGirlPayLines(day,bid).then(v=>{ST.lines=v||[]}).catch(()=>{}));
+  await Promise.all(jobs);
+  const need=(ST.settings||[]).filter(s=>s.effectiveFrom&&String(s.effectiveFrom)>String(day));
+  if(need.length&&typeof Cloud.listGirlPaySettingHistory==='function'){
+    await Promise.all(need.map(async s=>{
+      const id=s.id||(s.branchId+'_'+s.girlId);
+      try{ST.settingHist[id]=await Cloud.listGirlPaySettingHistory(id)}catch(e){ST.settingHist[id]=ST.settingHist[id]||[]}
+    }));
+  }
+}
 async function loadDay(day){
   ST.busy=true;ST.err='';
   renderMain();
   try{
     if(!global.Cloud||typeof Cloud.listPayouts!=='function'){ST.err='雲端尚未就緒，請稍後再試。';ST.busy=false;renderMain();return}
     ST.list=await Cloud.listPayouts(day,bidNow());
+    await loadPayMeta(day);
   }catch(e){ST.err='讀取失敗：'+(e&&e.message||e)}
   ST.busy=false;renderMain();
 }
@@ -201,6 +281,9 @@ function renderMain(){ page._reopen=renderMain;
       <button type=button class="${tab==='girl'?'':'s'}" data-tab="girl" style="min-height:44px">小姐</button>
       <button type=button class="${tab==='staff'?'':'s'}" data-tab="staff" style="min-height:44px">少爺／公主</button>
       <button type=button class=s id=pyAdd style="min-height:44px">手動加入<span class=vi>Thêm tay</span></button>
+      <button type=button class=s id=pyLines style="min-height:44px">櫃檯寄放／補貼<span class=vi>Gửi quầy / hỗ trợ</span></button>
+      <button type=button class=s id=pyIntro style="min-height:44px">仲介介紹費設定<span class=vi>Phí môi giới</span></button>
+      <button type=button class=s id=pyIntroRpt style="min-height:44px">仲介介紹費報表<span class=vi>Báo cáo môi giới</span></button>
       <button type=button class=s id=pyCsv style="min-height:44px">匯出 CSV</button>
       <button type=button class=s id=pyReload style="min-height:44px">重新整理</button>
     </div>
@@ -217,6 +300,9 @@ function renderMain(){ page._reopen=renderMain;
   document.querySelectorAll('[data-pay]').forEach(b=>b.onclick=()=>quickPay(b.getAttribute('data-kind'),b.getAttribute('data-id')));
   document.querySelectorAll('[data-spot]').forEach(b=>b.onclick=()=>openSpot(b.getAttribute('data-kind'),b.getAttribute('data-id')));
   const add=document.getElementById('pyAdd');if(add)add.onclick=manualAdd;
+  const ln=document.getElementById('pyLines');if(ln)ln.onclick=()=>openPayLines();
+  const inn=document.getElementById('pyIntro');if(inn)inn.onclick=()=>openIntroSettings();
+  const ir=document.getElementById('pyIntroRpt');if(ir)ir.onclick=()=>openIntroReport();
   const csv=document.getElementById('pyCsv');if(csv)csv.onclick=exportCsv;
   const rel=document.getElementById('pyReload');if(rel)rel.onclick=()=>loadDay(ST.day);
 }
@@ -258,7 +344,7 @@ function renderDetail(){ page._reopen=renderDetail;
   const items=(rec&&rec.breakdown&&rec.breakdown.length)?rec.breakdown:(sug.items||[]);
   const adj=(rec&&rec.adjustments)||[];
   const canEdit=!locked(rec)&&(st==='unpaid'||st==='paid'||!rec);
-  const itemsHtml=items.map((it,i)=>`<div class=row style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="flex:1">${esc(it.label||'項目')}</span><b>${yen(it.amt)} 元</b></div>`).join('')||'<p class=hint>沒有系統預填明細，請手填金額。</p>';
+  const itemsHtml=items.map(it=>`<div class=row style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="flex:1">${formatPayItem(it)}</span><b>${yen(it.amt)} 元</b></div>`).join('')||'<p class=hint>沒有系統預填明細，請手填金額。</p>';
   const adjHtml=adj.length?adj.map(a=>`<div class=hint>${esc(taipeiText(a.at,a.atTaipei))}　${yen(a.amt)} 元　${esc(a.reason||'')}　${esc(yenName(a.byName||''))}</div>`).join(''):'<p class=hint>沒有調整。確認後如需更正，由店長以上或獲授權的幹部另寫一筆，不會改掉原金額。</p>';
   page(`<h2>${esc(x.personId)} ${esc(x.name)}　領錢明細</h2>
     <p class=hint>${esc(x.dept||'')}　${esc(ST.day)}　${esc(branchName(bidNow()))}　<span style="color:${stColor(st)}">${stLabel(st)}</span></p>
@@ -271,7 +357,8 @@ function renderDetail(){ page._reopen=renderDetail;
     ${rec&&rec.signature?`<p class=hint>現場簽名</p><img src="${rec.signature}" alt="簽名" style="max-width:100%;background:#fff;border-radius:8px">`:''}
     <h3>調整（不改原金額）</h3>
     ${adjHtml}
-    <p><b>應領合計 ${yen(rec?totalOf(rec):amt)} 元</b></p>
+    <p><b>實領 ${yen(rec?totalOf(rec):amt)} 元</b><span class=vi>Thực nhận</span></p>
+    ${x.kind==='girl'?`<p><button type=button class=s id=pyAddLine style="min-height:44px">新增寄放／補貼<span class=vi>Thêm gửi quầy / hỗ trợ</span></button></p>`:''}
     ${canFixLocked()&&rec?`<div style="margin:10px 0"><input id=pyAdjAmt type=number step=1 placeholder="調整金額（可負）" style="min-height:44px;width:40%"> <input id=pyAdjWhy placeholder="原因（必填）" style="min-height:44px;width:50%"> <button type=button id=pyAdj style="min-height:44px">新增調整</button></div>`:''}
     <div class=row style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
       ${canEdit?`<button type=button id=pyMark style="min-height:44px">${st==='paid'?'更新已發放':'標記已發放'}</button>`:''}
@@ -279,6 +366,7 @@ function renderDetail(){ page._reopen=renderDetail;
       ${canFixLocked()&&(st==='disputed'||st==='confirmed')?`<button type=button class=s id=pyRe style="min-height:44px">請再確認（不改原金額）</button>`:''}
       <button type=button class=s id=pyBack style="min-height:44px">返回名單</button>
     </div>`);
+  const addL=document.getElementById('pyAddLine');if(addL)addL.onclick=()=>openAddPayLine(x.personId);
   const mark=document.getElementById('pyMark');if(mark)mark.onclick=()=>doMark(x);
   const spot=document.getElementById('pySpot');if(spot)spot.onclick=()=>openSpot(x.kind,x.personId);
   const back=document.getElementById('pyBack');if(back)back.onclick=()=>{ST.cur=null;if(typeof pageBackOr==='function')pageBackOr(renderMain);else renderMain()};
@@ -291,9 +379,12 @@ async function doMark(x){
   const amount=Math.round(+(el?el.value:(x.rec&&x.rec.amount)||(x.sug&&x.sug.amount)||0));
   if(!confirm('確定標記「'+x.personId+' '+x.name+'」已發放 '+yen(amount)+' 元？對方確認後金額會鎖定。'))return;
   try{
+    let breakdown=(x.kind==='girl'?(girlSuggest(x.personId,ST.day).items):((x.sug&&x.sug.items)||[])).slice();
+    const sum=breakdown.reduce((a,it)=>a+(+it.amt||0),0);
+    if(Math.round(sum)!==amount)breakdown.push(payItem('manual',amount-sum));
     await Cloud.markPayoutPaid({
       day:ST.day,kind:x.kind,personId:x.personId,name:x.name,dept:x.dept,
-      branchId:bidNow(),amount,breakdown:(x.rec&&x.rec.breakdown)||(x.sug&&x.sug.items)||[]
+      branchId:bidNow(),amount,breakdown
     });
     ST.msg='已標記發放 '+x.name+' '+yen(amount)+' 元，等待確認。';
     ST.cur=null;
@@ -309,9 +400,13 @@ async function quickPay(kind,id){
   if(x.sug&&x.sug.manual&&!rec&&!amount){openDetail(kind,id);return}
   if(!confirm('標記「'+x.personId+' '+x.name+'」已發放 '+yen(amount)+' 元？'))return;
   try{
+    let breakdown=(x.kind==='girl'?(girlSuggest(x.personId,ST.day).items):((x.sug&&x.sug.items)||[])).slice();
+    if(rec&&rec.breakdown&&rec.breakdown.length&&x.kind!=='girl')breakdown=rec.breakdown.slice();
+    const sum=breakdown.reduce((a,it)=>a+(+it.amt||0),0);
+    if(Math.round(sum)!==amount)breakdown.push(payItem('manual',amount-sum));
     await Cloud.markPayoutPaid({
       day:ST.day,kind:x.kind,personId:x.personId,name:x.name,dept:x.dept,
-      branchId:bidNow(),amount,breakdown:(rec&&rec.breakdown)||(x.sug&&x.sug.items)||[]
+      branchId:bidNow(),amount,breakdown
     });
     ST.msg='已標記發放 '+x.name+' '+yen(amount)+' 元。';
     await loadDay(ST.day);
@@ -434,10 +529,13 @@ async function submitSpot(dispute){
 function exportCsv(){
   const rows=mergeRows();
   const all=rows.girls.concat(rows.staff);
-  const lines=[['營業日','分店','身分','編號','姓名','部門','狀態','預估','已發金額','調整後合計','發放時間','發放人','簽收時間','方式','備註'].map(csvEsc).join(',')];
+  const lines=[['營業日','分店','身分','編號','姓名','部門','狀態','台費金額','介紹費','寄放櫃檯','小費寄放','店家補貼','其他','預估實領','已發金額','調整後實領','發放時間','發放人','簽收時間','方式','備註'].map(csvEsc).join(',')];
   all.forEach(x=>{
     const rec=x.rec,st=rec?stLabel(rec.status):'未發';
+    const its=(rec&&rec.breakdown&&rec.breakdown.length)?rec.breakdown:((x.sug&&x.sug.items)||[]);
+    const other=(its||[]).filter(it=>!['tai','intro','hold','tipHold','subsidy'].includes(it.key)).reduce((a,it)=>a+(+it.amt||0),0);
     lines.push([ST.day,branchName(bidNow()),x.kind==='girl'?'小姐':'職員',x.personId,x.name,x.dept,st,
+      itemAmt(its,'tai'),itemAmt(its,'intro'),itemAmt(its,'hold'),itemAmt(its,'tipHold'),itemAmt(its,'subsidy'),other,
       x.sug&&x.sug.amount||0,rec?rec.amount:'',rec?totalOf(rec):'',
       rec?taipeiText(rec.paidAt,rec.paidAtTaipei):'',rec?yenName(rec.paidByName||''):'',
       rec?taipeiText(rec.confirmedAt,rec.confirmedAtTaipei):'',rec&&rec.confirmMethod||'',rec&&rec.confirmNote||''
@@ -516,6 +614,257 @@ async function mineConfirm(dispute,rec){
   }catch(e){alert('送出失敗：'+(e&&e.message||e))}
 }
 
+
+function lineTypeLabel(ty){
+  return ty==='hold'?'寄放櫃檯':ty==='tipHold'?'小費寄放':ty==='subsidy'?'店家補貼':ty;
+}
+function payoutLockedFor(kind,id){
+  const rec=recOf(kind,id);
+  return !!(rec&&rec.status==='confirmed');
+}
+function todayBizOr(day){return day||dayNow()}
+async function openIntroSettings(){
+  if(!need(2,'仲介介紹費設定'))return;
+  page._reopen=openIntroSettings;
+  page('<h2>仲介介紹費設定</h2><p class=hint>讀取中…</p>');
+  try{await loadPayMeta(ST.day||dayNow())}catch(e){}
+  const canEdit=lvNow()>=4;
+  const def=defaultIntroRate();
+  const live=(typeof girlsHere==='function'?girlsHere():[]).filter(g=>g&&g.id&&!g.gone);
+  const byId=new Map((ST.settings||[]).map(s=>[String(s.girlId),s]));
+  const rows=live.map(g=>{
+    const s=byId.get(String(g.id))||{};
+    const on=!!s.introOn;
+    const rate=s.rate!=null&&s.rate!==''?s.rate:def;
+    return `<div class=g style="padding:10px 0;border-bottom:1px solid #333">
+      <div><b>${esc(g.id)}</b> ${esc(girlNick(g))}</div>
+      <label style="display:flex;align-items:center;gap:8px;margin:8px 0"><input type=checkbox data-intro-on="${esc(g.id)}" ${on?'checked':''} ${canEdit?'':'disabled'}> 有介紹費<span class=vi>Có phí môi giới</span></label>
+      <label>每台介紹費（元）<span class=vi>Phí / bàn</span><br>
+        <input type=number min=0 step=1 data-intro-rate="${esc(g.id)}" value="${esc(rate)}" style="width:100%;min-height:44px" ${canEdit?'':'disabled'}></label>
+      <label>仲介（選填）<span class=vi>Người giới thiệu</span><br>
+        <input data-intro-agent="${esc(g.id)}" value="${esc(s.agentName||'')}" style="width:100%;min-height:44px" ${canEdit?'':'disabled'}></label>
+      <label>仲介代號（選填）<br>
+        <input data-intro-code="${esc(g.id)}" value="${esc(s.agentCode||'')}" style="width:46%;min-height:44px" ${canEdit?'':'disabled'}></label>
+      ${s.effectiveFrom?`<div class=hint>目前自 ${esc(s.effectiveFrom)} 起生效${s.updatedByName?'　'+esc(yenName(s.updatedByName))+'　'+esc(taipeiText(s.updatedAt,s.updatedAtTaipei)):''}</div>`:''}
+      ${canEdit?`<p><button type=button data-intro-save="${esc(g.id)}" style="min-height:44px">儲存這位<span class=vi>Lưu</span></button></p>`:''}
+    </div>`;
+  }).join('')||'<p class=hint>這個分店目前沒有在職小姐。</p>';
+  page(`<h2>仲介介紹費設定</h2>
+    <p class=hint>${zv('店長以上可開關每位小姐「有介紹費」，並自由調整每台金額。分店預設 100 元；勾選有介紹費時會帶入預設，仍可改成這位自己的單價。自你儲存的營業日起算，已鎖定的發放不會回溯修改。幹部可查看。介紹費＝當日台數 × 單價，從該小姐實領扣除。','Chỉ quản lý cửa hàng trở lên được bật / tắt và sửa số tiền mỗi bàn. Mặc định chi nhánh là 100. Có hiệu lực từ ngày lưu, không sửa các khoản đã khóa.')}</p>
+    <label>分店預設每台介紹費（元）<span class=vi>Mức mặc định / bàn</span><br>
+      <input id=introDef type=number min=0 step=1 value="${esc(def)}" style="width:100%;min-height:48px;font-size:20px" ${canEdit?'':'disabled'}></label>
+    ${canEdit?`<p><button type=button id=introDefSave style="min-height:44px">儲存預設單價<span class=vi>Lưu mặc định</span></button></p>`:'<p class=hint>預設單價僅店長以上可改。</p>'}
+    ${ST.err?`<p class=err style="color:#fc6">${esc(ST.err)}</p>`:''}
+    ${ST.msg?`<p class=ok style="color:#8d8">${esc(ST.msg)}</p>`:''}
+    <h3>各小姐設定<span class=vi>Từng tiếp viên</span></h3>
+    <div>${rows}</div>
+    <p style="margin-top:14px"><button type=button class=s id=introBack style="min-height:44px">返回</button></p>`);
+  const defSave=document.getElementById('introDefSave');
+  if(defSave)defSave.onclick=async()=>{
+    const n=Math.round(+((document.getElementById('introDef')||{}).value));
+    if(!Number.isFinite(n)||n<0)return alert('請填 0 或正整數');
+    try{await Cloud.setIntroFeeRate(n);ST.payCfg=ST.payCfg||{};ST.payCfg.introFeeRate=n;ST.msg='已儲存預設每台 '+yen(n)+' 元。';openIntroSettings()}catch(e){alert(e&&e.message||e)}
+  };
+  document.querySelectorAll('[data-intro-on]').forEach(box=>{
+    box.addEventListener('change',()=>{
+      if(!box.checked)return;
+      const id=box.getAttribute('data-intro-on');
+      const inp=document.querySelector('[data-intro-rate="'+id+'"]');
+      if(inp&&!String(inp.value||'').trim())inp.value=defaultIntroRate();
+    });
+  });
+  document.querySelectorAll('[data-intro-save]').forEach(btn=>{
+    btn.onclick=()=>saveIntroOne(btn.getAttribute('data-intro-save'));
+  });
+  const back=document.getElementById('introBack');if(back)back.onclick=()=>{if(typeof pageBackOr==='function')pageBackOr(renderMain);else renderMain()};
+}
+async function saveIntroOne(girlId){
+  if(lvNow()<4)return alert('需店長以上才能設定介紹費');
+  const on=!!(document.querySelector('[data-intro-on="'+girlId+'"]')||{}).checked;
+  let rate=Math.round(+((document.querySelector('[data-intro-rate="'+girlId+'"]')||{}).value));
+  if(on&&(!Number.isFinite(rate)||rate<0))rate=defaultIntroRate();
+  if(!Number.isFinite(rate)||rate<0)return alert('每台介紹費請填 0 或正整數');
+  const agentName=String(((document.querySelector('[data-intro-agent="'+girlId+'"]')||{}).value)||'').trim();
+  const agentCode=String(((document.querySelector('[data-intro-code="'+girlId+'"]')||{}).value)||'').trim();
+  const effectiveFrom=dayNow();
+  if(!confirm((on?'開啟':'關閉')+'編號 '+girlId+' 的介紹費（每台 '+rate+' 元）？自今日營業日 '+effectiveFrom+' 起算，已鎖定的發放不會改。'))return;
+  try{
+    await Cloud.setGirlIntroFee({branchId:bidNow(),girlId,introOn:on,rate,agentName,agentCode,effectiveFrom});
+    ST.msg=girlId+' 已儲存，自 '+effectiveFrom+' 起生效。';
+    await loadPayMeta(ST.day||effectiveFrom);
+    openIntroSettings();
+  }catch(e){alert('儲存失敗：'+(e&&e.message||e))}
+}
+async function openPayLines(girlId){
+  if(!need(2,'櫃檯寄放／補貼'))return;
+  page._reopen=function(){openPayLines(girlId)};
+  const day=ST.day||dayNow();
+  page('<h2>櫃檯寄放／店家補貼</h2><p class=hint>讀取中…</p>');
+  try{
+    if(!ST.day)ST.day=day;
+    if(!(ST.lines&&ST.lines.length)||!(ST.list&&ST.list.length)){
+      if(global.Cloud&&typeof Cloud.listPayouts==='function'){try{ST.list=await Cloud.listPayouts(day,bidNow())}catch(e){}}
+    }
+    await loadPayMeta(day);
+  }catch(e){}
+
+  const live=(typeof girlsHere==='function'?girlsHere():[]).filter(g=>g&&g.id&&!g.gone);
+  const ids=girlId?[girlId]:[...new Set(live.map(g=>String(g.id)).concat((ST.lines||[]).map(l=>String(l.girlId))))];
+  const blocks=ids.map(id=>{
+    const g=(typeof G==='function'?G(id):null);
+    const name=g?girlNick(g):id;
+    const locked=payoutLockedFor('girl',id);
+    const all=(ST.lines||[]).filter(l=>String(l.girlId)===String(id));
+    const rows=all.map(l=>`<div class=hint style="padding:8px 0;border-bottom:1px solid #333;${l.voided?'opacity:.5;text-decoration:line-through':''}">
+      ${esc(taipeiText(l.at,l.atTaipei))}　${esc(lineTypeLabel(l.type))}　${yen(l.amt)} 元
+      ${l.note?'　'+esc(l.note):''}　${esc(yenName(l.byName||''))}
+      ${l.voided?'　已作廢':(!locked?` <button type=button class=s data-void="${esc(l.id)}" style="min-height:40px">作廢</button>`:'')}
+    </div>`).join('')||'<p class=hint>這天還沒有櫃檯加減。</p>';
+    const sums=lineSums(id,day);
+    return `<section style="margin:14px 0 22px">
+      <h3>${esc(id)} ${esc(name)}</h3>
+      <p class=hint>寄放 ${yen(sums.hold)}　小費寄放 ${yen(sums.tipHold)}　店家補貼 ${yen(sums.subsidy)}</p>
+      ${rows}
+      ${locked?'<p class=hint>此筆已確認鎖定，更正請用領錢明細的「調整」。</p>':`<p><button type=button class=s data-addline="${esc(id)}" style="min-height:44px">新增一筆<span class=vi>Thêm</span></button></p>`}
+    </section>`;
+  }).join('')||'<p class=hint>沒有可顯示的小姐。</p>';
+  page(`<h2>櫃檯寄放／店家補貼</h2>
+    <p class=hint>${zv(day+'　小姐自己寄放在櫃檯的錢、小費寄放、店家要多補給她的錢，都會加進當天實領。可同一天多筆，會記下誰、何時、備註。店家補貼必須填說明。已確認鎖定後只能走調整。','Tiền gửi quầy, tip gửi quầy và hỗ trợ của cửa hàng được cộng vào thực nhận trong ngày.')}</p>
+    ${ST.err?`<p class=err style="color:#fc6">${esc(ST.err)}</p>`:''}
+    ${ST.msg?`<p class=ok style="color:#8d8">${esc(ST.msg)}</p>`:''}
+    <div>${blocks}</div>
+    <p><button type=button class=s id=lnBack style="min-height:44px">返回</button></p>`);
+  document.querySelectorAll('[data-addline]').forEach(b=>b.onclick=()=>openAddPayLine(b.getAttribute('data-addline')));
+  document.querySelectorAll('[data-void]').forEach(b=>b.onclick=()=>voidPayLine(b.getAttribute('data-void')));
+  const back=document.getElementById('lnBack');if(back)back.onclick=()=>{if(typeof pageBackOr==='function')pageBackOr(renderMain);else renderMain()};
+}
+function openAddPayLine(girlId){
+  if(!need(2,'新增寄放／補貼'))return;
+  if(payoutLockedFor('girl',girlId))return alert('已確認鎖定，請改用領錢明細的調整。');
+  page._reopen=function(){openAddPayLine(girlId)};
+  const g=(typeof G==='function'?G(girlId):null);
+  const name=g?girlNick(g):girlId;
+  page(`<h2>新增寄放／補貼</h2>
+    <p>${esc(girlId)} ${esc(name)}　${esc(ST.day||dayNow())}</p>
+    <label>項目<span class=vi>Hạng mục</span><br>
+      <select id=lnType style="width:100%;min-height:48px">
+        <option value=hold>寄放櫃檯（加給她）</option>
+        <option value=tipHold>小費寄放櫃檯（加給她）</option>
+        <option value=subsidy>店家補貼（加給她，必填說明）</option>
+      </select></label>
+    <label>金額（元）<span class=vi>Số tiền</span><br>
+      <input id=lnAmt type=number min=1 step=1 style="width:100%;min-height:48px;font-size:20px"></label>
+    <label>說明<span class=vi>Ghi chú</span><br>
+      <input id=lnNote maxlength=80 style="width:100%;min-height:44px" placeholder="店家補貼必填"></label>
+    <p style="margin-top:14px"><button type=button id=lnSave style="min-height:44px">儲存</button>
+      <button type=button class=s id=lnCancel style="min-height:44px">返回</button></p>`);
+  document.getElementById('lnSave').onclick=async()=>{
+    const type=(document.getElementById('lnType')||{}).value;
+    const amt=Math.round(+((document.getElementById('lnAmt')||{}).value||0));
+    const note=String(((document.getElementById('lnNote')||{}).value)||'').trim();
+    try{
+      await Cloud.addGirlPayLine({day:ST.day||dayNow(),branchId:bidNow(),girlId,type,amt,note});
+      ST.msg='已新增 '+lineTypeLabel(type)+' '+yen(amt)+' 元。';
+      ST.lines=await Cloud.listGirlPayLines(ST.day||dayNow(),bidNow());
+      openPayLines(girlId);
+    }catch(e){alert(e&&e.message||e)}
+  };
+  document.getElementById('lnCancel').onclick=()=>{if(typeof pageBackOr==='function')pageBackOr(function(){openPayLines(girlId)});else openPayLines(girlId)};
+}
+async function voidPayLine(lineId){
+  const row=(ST.lines||[]).find(l=>l.id===lineId);
+  if(!row)return;
+  if(payoutLockedFor('girl',row.girlId))return alert('已確認鎖定，請改用調整。');
+  if(!confirm('作廢這筆 '+lineTypeLabel(row.type)+' '+yen(row.amt)+' 元？'))return;
+  try{
+    await Cloud.voidGirlPayLine(ST.day||row.day,bidNow(),lineId);
+    ST.msg='已作廢。';
+    ST.lines=await Cloud.listGirlPayLines(ST.day||row.day,bidNow());
+    openPayLines(row.girlId);
+  }catch(e){alert(e&&e.message||e)}
+}
+function daysOfMonth(ym){
+  const [y,m]=String(ym||'').split('-').map(Number);
+  if(!y||!m)return [];
+  const last=new Date(y,m,0).getDate(),out=[];
+  for(let d=1;d<=last;d++)out.push(ym+'-'+String(d).padStart(2,'0'));
+  return out;
+}
+async function openIntroReport(month){
+  if(!need(2,'仲介介紹費報表'))return;
+  page._reopen=function(){openIntroReport(month)};
+  const ym=month||ST.introMonth||String(ST.day||dayNow()).slice(0,7);
+  ST.introMonth=ym;
+  page(`<h2>仲介介紹費報表</h2><p class=hint>讀取中…</p>`);
+  try{
+    await loadPayMeta(ym+'-01');
+    const settings=ST.settings||[];
+    const ids=[...new Set(settings.map(s=>s.id||(s.branchId+'_'+s.girlId)))];
+    await Promise.all(ids.map(async id=>{
+      if(ST.settingHist[id]&&ST.settingHist[id].length)return;
+      try{ST.settingHist[id]=await Cloud.listGirlPaySettingHistory(id)}catch(e){ST.settingHist[id]=[]}
+    }));
+  }catch(e){}
+  const days=daysOfMonth(ym);
+  const rows=[];
+  const byAgent={},byGirl={};
+  days.forEach(day=>{
+    const girls=(typeof girlsHere==='function'?girlsHere():[]).filter(g=>g&&g.id);
+    const seen=new Set(girls.map(g=>String(g.id)));
+    (ST.settings||[]).forEach(s=>{if(s.girlId&&!seen.has(String(s.girlId))){seen.add(String(s.girlId));girls.push({id:s.girlId,name:s.girlId})}});
+    girls.forEach(g=>{
+      const stg=settingFor(g.id,day);
+      if(!stg.on)return;
+      let tai=0;
+      try{if(typeof girlDay==='function')tai=+(girlDay(g.id,day).tai||0)}catch(e){}
+      const fee=Math.round(tai*(+stg.rate||0));
+      if(!tai&&!fee)return;
+      const name=typeof girlNick==='function'&&(typeof G==='function'?G(g.id):g)?girlNick((typeof G==='function'&&G(g.id))||g):(g.name||g.id);
+      const agent=stg.agentName||'(未填仲介)';
+      const rec={day,girlId:g.id,name,agent,agentCode:stg.agentCode||'',tai,rate:stg.rate,fee};
+      rows.push(rec);
+      byAgent[agent]=(byAgent[agent]||{tai:0,fee:0,n:0});byAgent[agent].tai+=tai;byAgent[agent].fee+=fee;byAgent[agent].n++;
+      const gk=g.id+' '+name;byGirl[gk]=(byGirl[gk]||{tai:0,fee:0,n:0});byGirl[gk].tai+=tai;byGirl[gk].fee+=fee;byGirl[gk].n++;
+    });
+  });
+  const prev=(()=>{const [y,m]=ym.split('-').map(Number);const d=new Date(y,m-2,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')})();
+  const next=(()=>{const [y,m]=ym.split('-').map(Number);const d=new Date(y,m,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')})();
+  const sum=rows.reduce((a,r)=>a+r.fee,0),tai=rows.reduce((a,r)=>a+r.tai,0);
+  const agentTbl=Object.keys(byAgent).sort().map(k=>`<tr><td>${esc(k)}</td><td>${byAgent[k].n}</td><td>${byAgent[k].tai}</td><td>${yen(byAgent[k].fee)}</td></tr>`).join('')||'<tr><td colspan=4>無</td></tr>';
+  const girlTbl=Object.keys(byGirl).sort().map(k=>`<tr><td>${esc(k)}</td><td>${byGirl[k].n}</td><td>${byGirl[k].tai}</td><td>${yen(byGirl[k].fee)}</td></tr>`).join('')||'<tr><td colspan=4>無</td></tr>';
+  const dayTbl=rows.map(r=>`<tr><td>${esc(r.day)}</td><td>${esc(r.girlId)}</td><td>${esc(r.name)}</td><td>${esc(r.agent)}${r.agentCode?'（'+esc(r.agentCode)+'）':''}</td><td>${r.tai}</td><td>${yen(r.rate)}</td><td>${yen(r.fee)}</td></tr>`).join('')||'<tr><td colspan=7>這個月沒有須付介紹費的台數（請確認已設定「有介紹費」，且當日有台數資料）。</td></tr>';
+  page(`<h2>仲介介紹費報表</h2>
+    <p class=hint>${zv(branchName(bidNow())+'　依各小姐當時生效的設定計算：介紹費＝當日台數 × 該小姐單價。已鎖定發放不會因後來改設定而變動；本表用「設定生效日＋當日台數」供店家支付仲介。','Phí môi giới = số bàn trong ngày × đơn giá lúc có hiệu lực.')}</p>
+    <div class=row style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button type=button class=s id=irPrev style="min-height:44px">‹ 上月</button>
+      <input id=irMonth type=month value="${esc(ym)}" style="min-height:44px">
+      <button type=button class=s id=irNext style="min-height:44px">下月 ›</button>
+      <button type=button class=s id=irCsv style="min-height:44px">匯出 CSV</button>
+    </div>
+    <p>合計 ${rows.length} 筆　台數 ${tai}　介紹費 ${yen(sum)} 元</p>
+    <h3>依仲介彙總<span class=vi>Theo người giới thiệu</span></h3>
+    <div class=tw><table class=sch><tr><th>仲介</th><th>筆數</th><th>台數</th><th>介紹費</th></tr>${agentTbl}</table></div>
+    <h3>依小姐彙總<span class=vi>Theo tiếp viên</span></h3>
+    <div class=tw><table class=sch><tr><th>小姐</th><th>天數</th><th>台數</th><th>介紹費</th></tr>${girlTbl}</table></div>
+    <h3>按日明細</h3>
+    <div class=tw><table class=sch><tr><th>日期</th><th>編號</th><th>藝名</th><th>仲介</th><th>台數</th><th>每台</th><th>介紹費</th></tr>${dayTbl}</table></div>
+    <p style="margin-top:14px"><button type=button class=s id=irBack style="min-height:44px">返回</button></p>`);
+  const m=document.getElementById('irMonth');if(m)m.onchange=()=>openIntroReport(m.value);
+  const pr=document.getElementById('irPrev');if(pr)pr.onclick=()=>openIntroReport(prev);
+  const nx=document.getElementById('irNext');if(nx)nx.onclick=()=>openIntroReport(next);
+  const back=document.getElementById('irBack');if(back)back.onclick=()=>{if(typeof pageBackOr==='function')pageBackOr(renderMain);else renderMain()};
+  const csv=document.getElementById('irCsv');if(csv)csv.onclick=()=>{
+    const lines=[['營業日','分店','編號','藝名','仲介','仲介代號','台數','每台介紹費','介紹費'].map(csvEsc).join(',')];
+    rows.forEach(r=>lines.push([r.day,branchName(bidNow()),r.girlId,r.name,r.agent,r.agentCode,r.tai,r.rate,r.fee].map(csvEsc).join(',')));
+    const blob=new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='仲介介紹費-'+branchName(bidNow())+'-'+ym+'.csv';a.click();
+  };
+}
+
 global.openDailyPayout=openDailyPayout;
 global.openMyPayout=openMyPayout;
+global.openIntroSettings=openIntroSettings;
+global.openIntroReport=openIntroReport;
+global.openPayLines=openPayLines;
 })(typeof window!=='undefined'?window:this);

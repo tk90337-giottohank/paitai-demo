@@ -22,6 +22,7 @@
     {label:'小姐報班頁',fn:'navGirlPage',min:0},
     {label:'小姐名冊',fn:'navGirlRoster',min:0},
     {label:'綁定手機報班',fn:'openGirlBinds',min:2},
+    {label:'仲介介紹費設定',fn:'openIntroSettings',min:2},
     {label:'改名紀錄',fn:'openRenameLog',min:2},
     {label:'請假',fn:'openLeave',min:0},
     {label:'排班（本週）',fn:'openWeekSched',min:0}
@@ -32,6 +33,7 @@
     {label:'打卡（定位）',fn:'openPunch',min:0},
     {label:'少爺薪資',fn:'openPayroll',min:2},
     {label:'當日發薪',fn:'openDailyPayout',min:2},
+    {label:'櫃檯寄放／補貼',fn:'openPayLines',min:2},
     {label:'今日領錢簽收',fn:'openMyPayout',min:1},
     {label:'幹部薪資',fn:'openCadrePay',min:3},
     {label:'寄酒',fn:'openWine',min:0},
@@ -50,7 +52,9 @@
     {label:'今日營收',fn:'openRevenue',min:0},
     {label:'小姐台數',fn:'openGirlPay',min:2},
     {label:'小姐台數對帳',fn:'openGirlTaiReport',min:2},
+    {label:'仲介介紹費報表',fn:'openIntroReport',min:2},
     {label:'當日發薪',fn:'openDailyPayout',min:2},
+    {label:'櫃檯寄放／補貼',fn:'openPayLines',min:2},
     {label:'今日領錢簽收',fn:'openMyPayout',min:1},
     {label:'訂番獎金',fn:'navBonus',min:0},
     {label:'月出勤報表',fn:'openReport',min:0}

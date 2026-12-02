@@ -13,8 +13,8 @@
 // v12 雲端同步層：Firebase Auth（員工編號＋密碼）＋ Firestore 即時同步
 import {firebaseConfig} from './firebase-config.js';
 import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import {bootNamedApp,clearLegacyDefaultSession,authReady} from './auth-scope.js?v=12.34';
-import {recognizeSheetPhotos} from './recognize-sheet.js?v=12.34';
+import {bootNamedApp,clearLegacyDefaultSession,authReady} from './auth-scope.js?v=12.35';
+import {recognizeSheetPhotos} from './recognize-sheet.js?v=12.35';
 import {getAuth,connectAuthEmulator,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,onAuthStateChanged,updatePassword,updateProfile,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,linkWithPopup,linkWithRedirect} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {where,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,connectFirestoreEmulator,doc,collection,onSnapshot,setDoc,deleteDoc,getDoc,writeBatch,addDoc,query,orderBy,limit,updateDoc,onSnapshotsInSync,serverTimestamp,getDocs,runTransaction} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 const EMU=/[?&]emu=1/.test(location.search);
@@ -109,7 +109,7 @@ function flush(){st.timer=null;if(!st.user||st.inited!==true||!isOps()){status()
 function audit(m){if(!st.user||TVMODE||!isOps()||st.inited!==true)return;addDoc(collection(db,'audit'),{uid:st.user.uid,name:st.prof.name,role:RL(st.prof.role),t:Date.now(),msg:String(m).slice(0,500)}).catch(()=>{})}
 // ---- 登入畫面 ----
 const ov=document.createElement('div');ov.id='fbLogin';ov.className='fb-login';ov.style.cssText='position:fixed;inset:0;z-index:9999;display:none;overflow:auto;padding:calc(24px + env(safe-area-inset-top,0px)) 24px calc(24px + env(safe-area-inset-bottom,0px));font-size:17px;background:var(--bg,#1b1d24)';document.body.appendChild(ov);
-const APP_VER='v12.34';
+const APP_VER='v12.35';
 function isiOS(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
 function isStandalone(){return !!(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone)}
 function useRedirect(){return false} // 主畫面 App 也先走 popup；只有彈窗被擋才退回 redirect
@@ -1587,7 +1587,137 @@ async function reopenPayout(id){
   return true;
 }
 
+
+// ===== v12.35 仲介介紹費與櫃檯加減 =====
+function paySetId(branchId,girlId){return String(branchId||'')+'_'+String(girlId||'')}
+function payDayId(day,branchId){return String(day||'')+'_'+String(branchId||'')}
+async function getPaySettings(){
+  if(lv()<2)return {introFeeRate:100};
+  const d=await getDoc(doc(db,'config','paySettings'));
+  const rec=d.exists()?d.data():{};
+  const n=Math.round(+rec.introFeeRate);
+  return {introFeeRate:Number.isFinite(n)&&n>=0?n:100, updatedAt:rec.updatedAt||0, updatedByName:rec.updatedByName||''};
+}
+async function setIntroFeeRate(rate){
+  if(lv()<4)throw new Error('需店長以上才能改介紹費預設單價');
+  const n=Math.round(+rate);
+  if(!Number.isFinite(n)||n<0)throw new Error('介紹費單價請填 0 或正整數');
+  const now=Date.now();
+  await setDoc(doc(db,'config','paySettings'),{
+    introFeeRate:n, updatedAt:now, updatedAtTaipei:taipeiStamp(),
+    updatedBy:st.user?st.user.uid:'',
+    updatedByName:(st.prof&&(st.prof.name||st.prof.staffId))||''
+  },{merge:true});
+  return n;
+}
+async function listGirlPaySettings(branchId){
+  if(lv()<2)return [];
+  const bid=branchId||(typeof currentBranch==='function'?currentBranch():'xindian');
+  const qs=await getDocs(collection(db,'girlPaySettings'));
+  const rows=[];
+  qs.forEach(d=>{
+    const r=Object.assign({id:d.id},d.data());
+    if(bid&&r.branchId&&r.branchId!==bid)return;
+    rows.push(r);
+  });
+  rows.sort((a,b)=>String(a.girlId).localeCompare(String(b.girlId),undefined,{numeric:true}));
+  return rows;
+}
+async function listGirlPaySettingHistory(id){
+  if(lv()<2||!id)return [];
+  const qs=await getDocs(collection(db,'girlPaySettings',id,'history'));
+  return qs.docs.map(d=>Object.assign({id:d.id},d.data())).sort((a,b)=>(a.at||0)-(b.at||0));
+}
+async function setGirlIntroFee(input){
+  if(lv()<4)throw new Error('需店長以上才能設定介紹費');
+  const branchId=String((input&&input.branchId)||(typeof currentBranch==='function'?currentBranch():'xindian'));
+  const girlId=String((input&&input.girlId)||'').trim();
+  if(!girlId)throw new Error('缺少小姐編號');
+  const introOn=!!(input&&input.introOn);
+  const rate=Math.round(+(input&&input.rate));
+  if(!Number.isFinite(rate)||rate<0)throw new Error('介紹費單價請填 0 或正整數');
+  const effectiveFrom=String((input&&input.effectiveFrom)||'').trim();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom))throw new Error('請填生效營業日');
+  const id=paySetId(branchId,girlId);
+  const now=Date.now();
+  const rec={
+    branchId,girlId,introOn,rate,
+    agentName:String((input&&input.agentName)||'').slice(0,40),
+    agentCode:String((input&&input.agentCode)||'').slice(0,20),
+    effectiveFrom,
+    updatedAt:now,updatedAtTaipei:taipeiStamp(),
+    updatedBy:st.user?st.user.uid:'',
+    updatedByName:(st.prof&&(st.prof.name||st.prof.staffId))||''
+  };
+  const existing=await getDoc(doc(db,'girlPaySettings',id));
+  if(existing.exists()){
+    const cur=existing.data()||{};
+    await addDoc(collection(db,'girlPaySettings',id,'history'),{
+      introOn:!!cur.introOn,rate:Math.round(+cur.rate||0),
+      agentName:String(cur.agentName||''),agentCode:String(cur.agentCode||''),
+      effectiveFrom:String(cur.effectiveFrom||''),
+      at:now,atTaipei:taipeiStamp(),
+      by:st.user?st.user.uid:'',
+      byName:(st.prof&&(st.prof.name||st.prof.staffId))||''
+    });
+  }
+  rec.createdAt=existing.exists()?((existing.data()||{}).createdAt||now):now;
+  await setDoc(doc(db,'girlPaySettings',id),rec,{merge:true});
+  return id;
+}
+async function listGirlPayLines(day,branchId){
+  if(lv()<2)return [];
+  const bid=branchId||(typeof currentBranch==='function'?currentBranch():'xindian');
+  const id=payDayId(day,bid);
+  const qs=await getDocs(collection(db,'girlPayDays',id,'lines'));
+  return qs.docs.map(d=>Object.assign({id:d.id},d.data())).sort((a,b)=>(a.at||0)-(b.at||0));
+}
+async function addGirlPayLine(input){
+  if(lv()<2)throw new Error('需幹部以上才能登記櫃檯加減');
+  const day=String((input&&input.day)||'');
+  const girlId=String((input&&input.girlId)||'').trim();
+  const type=String((input&&input.type)||'');
+  const amt=Math.round(+(input&&input.amt||0));
+  const note=String((input&&input.note)||'').trim();
+  if(!day||!girlId)throw new Error('缺少日期或小姐編號');
+  if(!['hold','tipHold','subsidy'].includes(type))throw new Error('項目不正確');
+  if(!amt||amt<=0)throw new Error('金額須為正數');
+  if(type==='subsidy'&&!note)throw new Error('店家補貼請填說明');
+  const branchId=String((input&&input.branchId)||(typeof currentBranch==='function'?currentBranch():'xindian'));
+  const pid=payDayId(day,branchId);
+  const now=Date.now();
+  const parent=doc(db,'girlPayDays',pid);
+  await setDoc(parent,{day,branchId,updatedAt:now,updatedBy:st.user?st.user.uid:''},{merge:true});
+  const row={
+    day,branchId,girlId,type,amt,note:note.slice(0,80),
+    at:now,atTaipei:taipeiStamp(),
+    by:st.user?st.user.uid:'',
+    byName:(st.prof&&(st.prof.name||st.prof.staffId))||'',
+    voided:false
+  };
+  const ref=await addDoc(collection(db,'girlPayDays',pid,'lines'),row);
+  return ref.id;
+}
+async function voidGirlPayLine(day,branchId,lineId){
+  if(lv()<2)throw new Error('需幹部以上才能作廢');
+  if(!day||!lineId)throw new Error('缺少紀錄');
+  const bid=branchId||(typeof currentBranch==='function'?currentBranch():'xindian');
+  const ref=doc(db,'girlPayDays',payDayId(day,bid),'lines',lineId);
+  const snap=await getDoc(ref);
+  if(!snap.exists())throw new Error('找不到這筆');
+  const cur=snap.data()||{};
+  if(cur.voided)return true;
+  await updateDoc(ref,{
+    voided:true,
+    voidedAt:Date.now(),
+    voidedAtTaipei:taipeiStamp(),
+    voidedBy:st.user?st.user.uid:'',
+    voidedByName:(st.prof&&(st.prof.name||st.prof.staffId))||''
+  });
+  return true;
+}
+
 window.publishGirlHist=publishGirlHist;
 window.publishGirlHistRange=publishGirlHistRange;
-window.Cloud={ver:"v12.34",llF,llDel,openLoginLogs,logout:()=>signOut(auth),togglePw,copyPw,resetPw,push,audit,openAccount,openStaff,createStaff,createRoomTabs,setRole,setBranch,setCadrePost,setDisabled,migrate,getUsers,getDayFields,loadMonthDaySnaps,changePw,status:()=>({...st,last:undefined}),auth,db,lv,isOps,canRoll,serverNow,syncServerTime,peekDay,tryDayRoll,markDayRollDone,followDayRoll,followDay,flushTo,setMyName,linkSocial,approveUser,writePunch,reviewPunch,askLeave,cancelLeave,decideLeave,canPunch:canPunchRole,prof:()=>st.prof,issueGuestToken,openGuestQr,reissueGuestQr,voidGuestQr,invalidateGuestTokens,extendGuestTokens,paintQrBtns,girlPageUrl,RL,recognizeSheet,updateSheetImport,queueSheetImport,getSheetImport,getSheetImportPhotos,saveImportArchive,listImportArchives,getImportArchive,updateImportReview,pushRoster:()=>{if(lv()>=2){if(typeof ensureRosterMap==='function')ensureRosterMap();if(typeof syncRosterNamesView==='function')syncRosterNamesView();const rec={names:J(S.rosterMap||S.rosterNames||{}),log:J(S.renameLog||[]),branches:J(S.branches||(typeof defaultBranches==='function'?defaultBranches():[])),at:Date.now(),by:st.user&&st.user.uid};st.last.roster=J(rec);ok(setDoc(doc(db,'config','roster'),rec))}},issueGirlBind,listGirlBinds,listGirlBindTokens,unbindGirl,revokeGirlDevices,markGirlLeft,restoreGirl,listGirlBindLogs,listSheetImports,deleteSheetImport,publishGirlHist,publishGirlHistRange,getPayout,listPayouts,markPayoutPaid,confirmPayout,addPayoutAdjustment,reopenPayout,payoutDocId,myStaffId,setCanAdjustLockedPay,canFixLockedPay,refreshPayPerm};
+window.Cloud={ver:"v12.35",llF,llDel,openLoginLogs,logout:()=>signOut(auth),togglePw,copyPw,resetPw,push,audit,openAccount,openStaff,createStaff,createRoomTabs,setRole,setBranch,setCadrePost,setDisabled,migrate,getUsers,getDayFields,loadMonthDaySnaps,changePw,status:()=>({...st,last:undefined}),auth,db,lv,isOps,canRoll,serverNow,syncServerTime,peekDay,tryDayRoll,markDayRollDone,followDayRoll,followDay,flushTo,setMyName,linkSocial,approveUser,writePunch,reviewPunch,askLeave,cancelLeave,decideLeave,canPunch:canPunchRole,prof:()=>st.prof,issueGuestToken,openGuestQr,reissueGuestQr,voidGuestQr,invalidateGuestTokens,extendGuestTokens,paintQrBtns,girlPageUrl,RL,recognizeSheet,updateSheetImport,queueSheetImport,getSheetImport,getSheetImportPhotos,saveImportArchive,listImportArchives,getImportArchive,updateImportReview,pushRoster:()=>{if(lv()>=2){if(typeof ensureRosterMap==='function')ensureRosterMap();if(typeof syncRosterNamesView==='function')syncRosterNamesView();const rec={names:J(S.rosterMap||S.rosterNames||{}),log:J(S.renameLog||[]),branches:J(S.branches||(typeof defaultBranches==='function'?defaultBranches():[])),at:Date.now(),by:st.user&&st.user.uid};st.last.roster=J(rec);ok(setDoc(doc(db,'config','roster'),rec))}},issueGirlBind,listGirlBinds,listGirlBindTokens,unbindGirl,revokeGirlDevices,markGirlLeft,restoreGirl,listGirlBindLogs,listSheetImports,deleteSheetImport,publishGirlHist,publishGirlHistRange,getPayout,listPayouts,markPayoutPaid,confirmPayout,addPayoutAdjustment,reopenPayout,payoutDocId,myStaffId,setCanAdjustLockedPay,canFixLockedPay,refreshPayPerm,getPaySettings,setIntroFeeRate,listGirlPaySettings,listGirlPaySettingHistory,setGirlIntroFee,listGirlPayLines,addGirlPayLine,voidGirlPayLine};
 status();

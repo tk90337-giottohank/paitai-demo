@@ -30,7 +30,12 @@
     '傳統排班表':'Bảng xếp bàn truyền thống',
     '今日排檯表':'Bảng xếp bàn hôm nay',
     '登入教學':'Hướng dẫn đăng nhập',
-    '分店管理':'Quản lý chi nhánh'
+    '分店管理':'Quản lý chi nhánh',
+    '仲介介紹費設定':'Cài đặt phí môi giới',
+    '仲介介紹費報表':'Báo cáo phí môi giới',
+    '櫃檯寄放／店家補貼':'Gửi quầy / hỗ trợ',
+    '櫃檯寄放／補貼':'Gửi quầy / hỗ trợ',
+    '新增寄放／補貼':'Thêm gửi quầy / hỗ trợ'
   };
 
   const stack=[];
