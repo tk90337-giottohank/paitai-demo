@@ -1,4 +1,4 @@
-// v12.35 當日領錢簽收（仲介介紹費、櫃檯寄放與店家補貼）（小姐／少爺／公主；幹部發放、本人或現場確認）
+// v12.35–v12.36 當日領錢簽收（仲介介紹費、櫃檯寄放與店家補貼）（小姐／少爺／公主；幹部發放、本人或現場確認）
 (function(global){
 function lvNow(){
   try{if(global.Cloud&&typeof Cloud.lv==='function'){const n=Cloud.lv();if(n||n===0)return n}}catch(e){}

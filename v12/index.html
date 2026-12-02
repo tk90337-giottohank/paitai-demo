@@ -36,7 +36,7 @@ section{background:#262933;border-radius:10px;padding:10px;margin-bottom:12px}.h
 @media (max-width:700px){main{grid-template-columns:1fr;padding:6px}#rooms{grid-template-columns:1fr 1fr;gap:6px}
 header.appbar{gap:8px;padding:8px}h1{font-size:16px;width:auto}.appbar-meta{margin-left:0;width:100%}.mainnav>button{flex:1 1 42%;min-height:48px;font-size:15px}#navPanel .navitem,header label{flex:1 1 45%;min-height:48px}header input{width:60px}
 button,select{min-height:44px}.room{min-width:0;padding:8px}.room button{padding:6px 8px}
-#girls{grid-template-columns:1fr!important}dialog{width:100vw;max-width:100vw;height:100vh;max-height:100vh;margin:0;box-sizing:border-box;overflow:auto}
+#girls.roster-grid{grid-template-columns:repeat(4,minmax(0,1fr))}dialog{width:100vw;max-width:100vw;height:100vh;max-height:100vh;margin:0;box-sizing:border-box;overflow:auto}
 dialog input[type=text]{width:100%;box-sizing:border-box}#sugg{width:100%}#guest>div:first-child,#qsec .h{flex-wrap:wrap;gap:4px}table{font-size:12px!important}}
 #toasts{pointer-events:none}#toasts div:nth-last-child(n+4){display:none}@media (max-width:700px){#toasts{top:auto!important;bottom:8px;width:92%}#toasts div{font-size:14px!important;padding:6px 10px!important}}body{overflow-x:hidden}*{box-sizing:border-box}
 .call{border-radius:10px;padding:8px 12px;margin:4px 0;color:#fff}.call{overflow:hidden;min-width:0}.call .cb{display:inline-block;background:rgba(0,0,0,.35);border-radius:6px;padding:0 8px;font-size:15px;font-weight:bold}.call .cl{font-size:28px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.call .cs{font-size:13px}.call.over{outline:4px solid #ff0;animation:b 1s infinite}.calls{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}
@@ -129,7 +129,7 @@ dialog input[type=text]{width:100%;box-sizing:border-box}#sugg{width:100%}#guest
 .branchbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px;margin:4px 0 0}
 .branchbar .blab{color:#9ab}.branchbar select{min-height:40px;font-size:15px;padding:4px 8px;border-radius:8px}
 </style>
-<link rel="stylesheet" href="theme.css?v=12.35"></head><body>
+<link rel="stylesheet" href="theme.css?v=12.36"></head><body>
 <header class="appbar">
 <div class="appbar-top">
  <h1 id="store"></h1>
@@ -147,7 +147,15 @@ dialog input[type=text]{width:100%;box-sizing:border-box}#sugg{width:100%}#guest
 <div id="navPanel" hidden></div>
 </header>
 <main><div><section id=callsec></section><section id=qsec></section><div id="rooms"></div></div><div>
-<section><b>紅筆點檯請求</b><div id=reqs></div></section><section><b>女孩名冊</b><span id=cnt></span><br><input id=q placeholder='搜尋編號/名字' oninput=render() size=12> <select id=fl onchange=render()><option value=''>全部</option><option>休息室</option><option>在檯</option><option>休息</option><option>未到</option><option>請假</option><option>離職</option></select><div id="girls" style='display:grid;grid-template-columns:1fr 1fr;gap:4px'></div></section>
+<section><b>紅筆點檯請求</b><div id=reqs></div></section><section class="roster-sec"><b>女孩名冊<span class=vi>Danh sách tiếp viên</span></b><span id=cnt></span>
+<div class="roster-tools">
+<input id=q placeholder='搜尋編號/名字' oninput=render() size=12>
+<select id=fl onchange=render()><option value=''>全部</option><option>休息室</option><option>在檯</option><option>休息</option><option>未到</option><option>請假</option><option>離職</option></select>
+<span class="roster-sortbox" id="rosterSort"></span>
+</div>
+<div id="girls" class="roster-grid"></div>
+<div id="girlDetail" class="roster-detail" hidden></div>
+</section>
 <section><b>模擬感應（門口讀卡器）</b><br>包廂 <select id=sr></select><select id=sa><option value=''>（包廂門）</option><option value=R-LOUNGE>休息室讀卡器</option><option value=R-DINE>餐廳讀卡器</option></select> 標籤 <input id=stag value="TAG08" size=7> <select id=sd><option value=in>進</option><option value=out>出</option><option value="">未知</option></select> <button onclick="handleDoorEvent({readerId:sa.value||'R-'+sr.value,roomId:sr.value,tagId:stag.value.trim(),timestamp:Date.now(),direction:sd.value||null})">送出感應</button></section>
 <section><b>事件紀錄</b><div id="log"></div></section></div></main>
 <div id=cbtv style='display:none'></div><div id=page style='display:none'></div><div id=board style='display:none'></div><div id=guest style='display:none'></div><div id=toasts style='position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:9'></div><dialog id="dlg"><form method="dialog" id="dform"></form></dialog>
@@ -182,6 +190,24 @@ function syncRosterNamesView(){S.rosterNames=namesFor();return S.rosterNames}
 function setRosterName(id,nm,bid){bid=bid||currentBranch();const m=ensureRosterMap();m[bid]=m[bid]||{};m[bid][id]=nm;if(bid===currentBranch())S.rosterNames=m[bid]}
 const G=(id,bid)=>{id=String(id||'');const list=S.girls||[];if(bid)return list.find(g=>String(g.id)===id&&branchOf(g)===bid);const here=list.find(g=>String(g.id)===id&&branchOf(g)===currentBranch());if(here)return here;const all=list.filter(g=>String(g.id)===id);return all.length===1?all[0]:undefined};
 const gNick=g=>String((g&&g.name)||'').replace(/^\s*\d+\s*號?\s*/,'');const gActive=g=>g&&!g.gone;
+function rosterDispName(g){const n=gNick(g);return n==='特殊'?'冠廷':n}
+function rosterSortMode(){try{return localStorage.getItem('paitai-roster-sort')==='id'?'id':'name'}catch(e){return 'name'}}
+function setRosterSort(m){try{localStorage.setItem('paitai-roster-sort',m==='id'?'id':'name')}catch(e){}if(typeof render==='function')render()}
+function sortRoster(list){const mode=rosterSortMode();return (list||[]).slice().sort((a,b)=>{
+  if(mode==='id')return String(a.id).localeCompare(String(b.id),undefined,{numeric:true});
+  const c=rosterDispName(a).localeCompare(rosterDispName(b),'zh-Hant',{numeric:true,sensitivity:'base'});
+  return c||String(a.id).localeCompare(String(b.id),undefined,{numeric:true});
+})}
+function rosterChipClass(g,st){
+  if(g.gone||st==='離職')return 'is-gone';
+  if(g.leave||st==='請假')return 'is-leave';
+  if(!g.on||st==='未到')return 'is-off';
+  if(g.room||st==='在檯')return 'is-room';
+  if(st==='休息')return 'is-rest';
+  return 'is-lounge';
+}
+function selectRosterGirl(id){window.rosterSel=(window.rosterSel===id)?'':id;if(typeof render==='function')render()}
+window.setRosterSort=setRosterSort;window.selectRosterGirl=selectRosterGirl;
 function applyRosterNames(){const map=ensureRosterMap();(S.girls||[]).forEach(g=>{if(!g||!g.id)return;const m=map[branchOf(g)]||{};const nm=m[g.id]||m[String(g.id).padStart(2,'0')];if(nm)g.name=g.id+' '+nm});syncRosterNamesView()}
 function branchVi(b){return(b&&(b.vi||b.nameVi))||''}
 function branchText(b){b=typeof b==='string'?branchById(b):b;return(b&&b.name)||'新店'}
@@ -362,7 +388,41 @@ function roomCard(r,n){
 }
 function render0(){const n=now();document.getElementById('store').textContent=C().store+' 排檯看板';try{paintBranchBar()}catch(e){}document.getElementById('clock').textContent=t(n);(function(){const bl=document.getElementById('bizDayLabel');if(!bl)return;const open=S.openDay||'';const today=typeof bizDay==='function'?bizDay(n):'';bl.textContent=open?('營業日 '+open.slice(5).replace('-','/')):'';bl.classList.toggle('biz-missed',!!(open&&today&&open<today));bl.classList.toggle('biz-ok',!(open&&today&&open<today));bl.style.color=''})();document.getElementById('rooms').innerHTML=roomList().map(r=>roomCard(r,n)).join('');
 const st=g=>g.gone?'離職':g.leave?'請假':g.on?g.status:'未到';const q=document.getElementById('q').value.trim(),fl=document.getElementById('fl').value,here=girlsHere(),live=here.filter(g=>!g.gone);document.getElementById('cnt').textContent=` 上班 ${live.filter(g=>g.on).length}/${live.length}・在檯 ${here.filter(g=>g.room).length}${here.some(g=>g.gone)?'・離職 '+here.filter(g=>g.gone).length:''}`;
-document.getElementById('girls').innerHTML=here.filter(g=>(fl=='離職'?g.gone:!g.gone||q)&&( !q||g.name.includes(q))&&(!fl||st(g)==fl)).map(g=>`<div class=g style='font-size:13px'>${g.name}・今日 ${g.tables||0} 檯${visitStat(g)}<br>${(m=>`<span style='${m.off>=C().offDays?'color:#f66;font-weight:bold':''}'>本月休 ${m.off}/${C().offDays}・全勤${m.full?'保持中':'已失去'}</span>`)(monthStats(g.id))}<br>${st(g)}${!g.on&&g.offAt&&bizDay(g.offAt)==bizDay(now())?' 已下班 '+hm(g.offAt):''}${g.room?' '+g.room:''}${(g.holds||[]).length?' 保:'+g.holds.join(','):''}${g.status=='休息'&&g.on?' '+mmss(g.until-n):''}<br>${g.on?`<select style='font-size:11px' onchange="setGov('${g.id}',this.value)"><option value='' ${!g.gov?'selected':''}>點檯:自動</option><option value=pause ${g.gov=='pause'?'selected':''}>暫停點檯</option><option value=open ${g.gov=='open'?'selected':''}>開放點檯</option></select> `:''}<button class=s style='padding:3px 6px;font-size:12px' onclick="openFind('${g.id}')">外找</button>${staffLv()>=2?` <button class=s style='padding:3px 6px;font-size:12px;min-height:44px' onclick="renameGirl('${g.id}')">改名</button>`:''} <button class=s style='padding:3px 6px;font-size:12px' onclick="toggleNew('${g.id}')">${g.isNew?'取消新':'新小姐'}</button> <button class=s style='padding:3px 6px;font-size:12px' onclick="clock('${g.id}')">${g.on?'下班':'上班'}</button>${g.on?'':` <button class=s style='padding:3px 6px;font-size:12px' onclick="G('${g.id}').leave=!G('${g.id}').leave;todayRec(G('${g.id}'));log(G('${g.id}').name+(G('${g.id}').leave?' 登記請假':' 取消請假'));render()">請假</button>`}</div>`).join('');
+(function(){
+  const mode=rosterSortMode();
+  const sortBox=document.getElementById('rosterSort');
+  if(sortBox)sortBox.innerHTML=`<span class="roster-sort-lab">排序<span class=vi>Sắp xếp</span></span> <button type=button class="s roster-sort${mode==='name'?' on':''}" onclick="setRosterSort('name')">名字<span class=vi>Tên</span></button> <button type=button class="s roster-sort${mode==='id'?' on':''}" onclick="setRosterSort('id')">編號<span class=vi>Số hiệu</span></button>`;
+  const filt=here.filter(g=>(fl=='離職'?g.gone:!g.gone||q)&&(!q||String(g.id).includes(q)||String(g.name||'').includes(q)||rosterDispName(g).includes(q))&&(!fl||st(g)==fl));
+  const list=sortRoster(filt);
+  if(window.rosterSel&&!list.some(g=>String(g.id)===String(window.rosterSel)))window.rosterSel='';
+  const sel=window.rosterSel||'';
+  document.getElementById('girls').innerHTML=list.map(g=>{
+    const s=st(g);
+    const nick=rosterDispName(g);
+    const badge=g.room?esc(g.room):(s==='休息室'?'休息室':s);
+    const extra=g.status==='休息'&&g.on?' '+mmss(g.until-n):'';
+    return `<button type=button class="gchip ${rosterChipClass(g,s)}${String(g.id)===String(sel)?' on':''}${g.isNew?' is-new':''}" data-id="${esc(g.id)}" onclick="selectRosterGirl('${g.id}')"><span class="gchip-id">${esc(g.id)}</span><b class="gchip-name">${esc(nick)}</b><span class="gchip-st">${esc(badge)}${extra}</span></button>`;
+  }).join('')||'<p class="hint roster-empty">沒有符合的小姐<span class=vi>Không có tiếp viên khớp</span></p>';
+  const det=document.getElementById('girlDetail');
+  if(det){
+    const g=sel?list.find(x=>String(x.id)===String(sel)):null;
+    if(!g){det.hidden=true;det.innerHTML=''}
+    else{
+      const s=st(g);
+      det.hidden=false;
+      det.innerHTML=`<div class="roster-detail-h"><b>${esc(g.id)}</b> ${esc(rosterDispName(g))} <span class="gchip-st ${rosterChipClass(g,s)}">${esc(s)}${g.room?' '+esc(g.room):''}</span></div>
+        <div class="roster-detail-meta">今日 ${g.tables||0} 檯${visitStat(g)}${!g.on&&g.offAt&&bizDay(g.offAt)==bizDay(now())?'　已下班 '+hm(g.offAt):''}${(g.holds||[]).length?'　保:'+g.holds.join(','):''}${g.status=='休息'&&g.on?'　'+mmss(g.until-n):''}<br>${(m=>`<span style='${m.off>=C().offDays?'color:#f66;font-weight:bold':''}'>本月休 ${m.off}/${C().offDays}・全勤${m.full?'保持中':'已失去'}</span>`)(monthStats(g.id))}</div>
+        <div class="roster-detail-act">
+          ${g.on?`<select style='font-size:13px;min-height:40px' onchange="setGov('${g.id}',this.value)"><option value='' ${!g.gov?'selected':''}>點檯:自動</option><option value=pause ${g.gov=='pause'?'selected':''}>暫停點檯</option><option value=open ${g.gov=='open'?'selected':''}>開放點檯</option></select> `:''}
+          <button class=s type=button onclick="openFind('${g.id}')">外找</button>
+          ${staffLv()>=2?`<button class=s type=button onclick="renameGirl('${g.id}')">改名</button>`:''}
+          <button class=s type=button onclick="toggleNew('${g.id}')">${g.isNew?'取消新':'新小姐'}</button>
+          <button class=s type=button onclick="clock('${g.id}')">${g.on?'下班':'上班'}</button>
+          ${g.on?'':`<button class=s type=button onclick="G('${g.id}').leave=!G('${g.id}').leave;todayRec(G('${g.id}'));log(rosterDispName(G('${g.id}'))+(G('${g.id}').leave?' 登記請假':' 取消請假'));render()">請假</button>`}
+        </div>`;
+    }
+  }
+})();
 const sr=document.getElementById('sr');if(sr.options.length!=roomList().length)sr.innerHTML=roomList().map(r=>`<option>${r}</option>`).join('');document.getElementById('reqs').innerHTML=S.reqs.map((q,i)=>`<div class=h><span>${t(q.t)} ${q.room} 客人點 ${G(q.girl).name}</span><span><button onclick="reqDo(${i},true)">確認派檯</button> <button class=s onclick="reqDo(${i},false)">婉拒</button></span></div>`).join('')||'無';if(document.getElementById('guest').style.display=='block')renderGuest();document.getElementById('log').innerHTML=S.log.map(l=>`<div>${l}</div>`).join('')}
 
 // ===== v2 新功能 =====
@@ -1218,4 +1278,4 @@ ${sug.ranked.length?`<ol class=slrank>${sug.ranked.map((r,i)=>`<li style="${sug.
 function sheetLearnRebuild(){const days=new Set((S.sheetLog||[]).filter(e=>e&&e.imp&&e.day).map(e=>e.day));Object.values(S.rooms||{}).forEach(x=>{if(x&&x.imp&&x.start&&typeof bizDay==='function')days.add(bizDay(x.start))});if(!days.size)days.add(S.openDay||bizDay(now()));[...days].forEach(d=>sheetLearnIngest(d));const lab=[...days].sort().join('、');log('自動排台學習：已納入 '+lab);save();toast('已重建學習資料（'+lab+'）');openSheetLearn()}
 
 document.getElementById('op').value=S.op||'';render();setInterval(tick,1000);
-</script><script src="pages.js?v=12.35"></script><script src="checkin-places.js?v=12.35"></script><script src="girl-bind.js?v=12.35"></script><script src="sheet-photo-log.js?v=12.35"></script><script src="payout.js?v=12.35"></script><script src="cadre-pay.js?v=12.35"></script><script src="grid.js?v=12.35"></script><script src="transfer.js?v=12.35"></script><script src="dayroll.js?v=12.35"></script><script src="nav.js?v=12.35"></script><script src="att.js?v=12.35"></script><script src="import-sheet.js?v=12.35"></script><script src="i18n-data.js?v=12.35"></script><script src="i18n.js?v=12.35"></script><script src="theme.js?v=12.35"></script><script type=module src="cloud.js?v=12.35"></script></body></html>
+</script><script src="pages.js?v=12.36"></script><script src="checkin-places.js?v=12.36"></script><script src="girl-bind.js?v=12.36"></script><script src="sheet-photo-log.js?v=12.36"></script><script src="payout.js?v=12.36"></script><script src="cadre-pay.js?v=12.36"></script><script src="grid.js?v=12.36"></script><script src="transfer.js?v=12.36"></script><script src="dayroll.js?v=12.36"></script><script src="nav.js?v=12.36"></script><script src="att.js?v=12.36"></script><script src="import-sheet.js?v=12.36"></script><script src="i18n-data.js?v=12.36"></script><script src="i18n.js?v=12.36"></script><script src="theme.js?v=12.36"></script><script type=module src="cloud.js?v=12.36"></script></body></html>

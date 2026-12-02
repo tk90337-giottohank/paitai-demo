@@ -62,6 +62,18 @@ function liveGirls(){
   const all=typeof girlsHere==='function'?girlsHere():(global.S&&S.girls)||[];
   return (all||[]).filter(g=>g&&g.id&&!g.gone);
 }
+function bindDispName(g){
+  const n=typeof gNick==='function'?gNick(g):(g&&(g.name||g.nm))||((g&&g.id)||'');
+  return n==='特殊'?'冠廷':n;
+}
+function sortBindGirls(list){
+  const mode=(typeof rosterSortMode==='function'?rosterSortMode():'name');
+  return (list||[]).slice().sort((a,b)=>{
+    if(mode==='id')return String(a.id).localeCompare(String(b.id),undefined,{numeric:true});
+    const c=String(bindDispName(a)).localeCompare(String(bindDispName(b)),'zh-Hant',{numeric:true,sensitivity:'base'});
+    return c||String(a.id).localeCompare(String(b.id),undefined,{numeric:true});
+  });
+}
 function bindOf(girlId,binds){
   return (binds||[]).find(b=>String(b.girlId)===String(girlId)&&!b.disabled)||null;
 }
@@ -83,35 +95,34 @@ function renderList(){ page._reopen=renderList;
 
   const bid=bidNow();
   const binds=ST.list||[];
-  const girls=liveGirls();
+  const girls=sortBindGirls(liveGirls());
+  if(ST.sel&&!girls.some(g=>String(g.id)===String(ST.sel)))ST.sel='';
   const rows=girls.map(g=>{
     const b=bindOf(g.id,binds);
-    const name=typeof gNick==='function'?gNick(g):(g.name||g.nm||g.id);
-    const plat=b?(b.platform==='ios'?'iPhone':b.platform==='android'?'Android':(b.platform||'裝置')):'尚未綁定';
-    const when=b?taipeiText(b.boundAt,b.atTaipei):'';
-    const last=b&&b.lastSeen?('上次使用 '+taipeiText(b.lastSeen,b.lastAtTaipei)):'';
-    return `<div class=gb-card style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid #333">
-      <div><b>${esc(g.id)}</b> ${esc(name)}
-        <div class=hint style="color:#aaa;font-size:13px">${b?esc(plat+(when?' · '+when:''))+(last?' · '+last:''):'尚未綁定手機'}
-          <span class=vi>${b?'Đã gắn thiết bị':'Chưa gắn điện thoại'}</span></div>
+    const name=bindDispName(g);
+    return `<button type=button class="gchip ${b?'is-lounge':'is-off'}${String(g.id)===String(ST.sel)?' on':''}" data-pick="${esc(g.id)}"><span class="gchip-id">${esc(g.id)}</span><b class="gchip-name">${esc(name)}</b><span class="gchip-st">${b?'已綁定':'未綁定'}</span></button>`;
+  }).join('')||'<p class=hint roster-empty>目前分店名冊沒有在職小姐。<span class=vi>Danh sách chi nhánh này chưa có tiếp viên.</span></p>';
+  const sg=ST.sel?girls.find(x=>String(x.id)===String(ST.sel)):null;
+  const sb=sg?bindOf(sg.id,binds):null;
+  const splat=sb?(sb.platform==='ios'?'iPhone':sb.platform==='android'?'Android':(sb.platform||'裝置')):'尚未綁定';
+  const swhen=sb?taipeiText(sb.boundAt,sb.atTaipei):'';
+  const slast=sb&&sb.lastSeen?('上次使用 '+taipeiText(sb.lastSeen,sb.lastAtTaipei)):'';
+  const selHtml=sg?`<div class="roster-detail">
+      <div class="roster-detail-h"><b>${esc(sg.id)}</b> ${esc(bindDispName(sg))} <span class="gchip-st">${sb?'已綁定':'未綁定'}</span></div>
+      <div class="roster-detail-meta">${sb?esc(splat+(swhen?' · '+swhen:''))+(slast?' · '+slast:''):'尚未綁定手機'}<span class=vi>${sb?'Đã gắn thiết bị':'Chưa gắn điện thoại'}</span></div>
+      <div class="roster-detail-act">
+        ${sb?`<button type=button class=s data-unbind="${esc(sb.id||sb.uid)}" style="min-height:44px">解除綁定<span class=vi>Hủy gắn</span></button>`:''}
+        <button type=button data-issue="${esc(sg.id)}" style="min-height:44px">${sb?'重新綁定':'產生綁定 QR'}<span class=vi>${sb?'Gắn lại':'Tạo mã QR'}</span></button>
+        <button type=button class=s data-leave="${esc(sg.id)}" style="min-height:44px">離職解除<span class=vi>Nghỉ việc / hủy gắn</span></button>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        ${b?`<button type=button class=s data-unbind="${esc(b.id||b.uid)}" style="min-height:44px">解除綁定<span class=vi>Hủy gắn</span></button>`:''}
-        <button type=button data-issue="${esc(g.id)}" style="min-height:44px">${b?'重新綁定':'產生綁定 QR'}<span class=vi>${b?'Gắn lại':'Tạo mã QR'}</span></button>
-        <button type=button class=s data-leave="${esc(g.id)}" style="min-height:44px">離職解除<span class=vi>Nghỉ việc / hủy gắn</span></button>
-      </div>
-    </div>`;
-  }).join('')||'<p class=hint>目前分店名冊沒有在職小姐。<span class=vi>Danh sách chi nhánh này chưa có tiếp viên.</span></p>';
-  const left=(typeof girlsHere==='function'?girlsHere():[]).filter(g=>g&&g.gone);
+    </div>`:'';
+  const left=sortBindGirls((typeof girlsHere==='function'?girlsHere():[]).filter(g=>g&&g.gone));
   const leftHtml=left.length?`<h3 style="margin-top:18px">已離職／不做（歷史台數保留）<span class=vi>Đã nghỉ việc (giữ số bàn cũ)</span></h3>
     <p class=hint>已解除所有綁定裝置，無法再報班。復職後必須重新掃 QR。<span class=vi>Đã hủy gắn máy, không điểm danh được. Đi làm lại phải quét QR mới.</span></p>
-    ${left.map(g=>{
-      const name=typeof gNick==='function'?gNick(g):(g.name||g.id);
-      return `<div class=gb-card style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid #333">
-        <div><b>${esc(g.id)}</b> ${esc(name)}</div>
-        <button type=button data-return="${esc(g.id)}" style="min-height:44px">復職<span class=vi>Đi làm lại</span></button>
-      </div>`;
-    }).join('')}`:'';
+    <div class="gb-grid">${left.map(g=>{
+      const name=bindDispName(g);
+      return `<button type=button class="gchip is-gone" data-return="${esc(g.id)}"><span class="gchip-id">${esc(g.id)}</span><b class="gchip-name">${esc(name)}</b><span class="gchip-st">復職</span></button>`;
+    }).join('')}</div>`:'';
   const logs=(ST.logs||[]).slice(0,40).map(l=>{
 
     const act=l.action==='issue'?'發出綁定碼':l.action==='bind'?'完成綁定':l.action==='unbind'?'解除綁定':l.action==='revoke'?'作廢綁定碼':(l.action||'');
@@ -122,7 +133,7 @@ function renderList(){ page._reopen=renderList;
     ${ST.busy?'<p class=hint>讀取中…<span class=vi>Đang tải…</span></p>':''}
     ${ST.err?`<p class=err style="color:#fc6">${esc(ST.err)}</p>`:''}
     ${ST.msg?`<p class=ok>${esc(ST.msg)}</p>`:''}
-    <div>${rows}</div>
+    <div class="gb-grid">${rows}</div>${selHtml}
     ${leftHtml}
     <h3 style="margin-top:20px">綁定紀錄<span class=vi>Nhật ký gắn máy</span></h3>
     <div>${logs}</div>
@@ -131,6 +142,7 @@ function renderList(){ page._reopen=renderList;
       <button type=button class=s id=gbTai style="min-height:44px">小姐台數對帳<span class=vi>Đối chiếu số bàn</span></button>
       <button type=button class=s id=gbBack style="min-height:44px">返回<span class=vi>Quay lại</span></button>
     </div>`);
+  document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{const id=b.getAttribute('data-pick');ST.sel=(ST.sel===id)?'':id;renderList()});
   document.querySelectorAll('[data-issue]').forEach(b=>b.onclick=()=>issueBind(b.getAttribute('data-issue')));
   document.querySelectorAll('[data-unbind]').forEach(b=>b.onclick=()=>doUnbind(b.getAttribute('data-unbind')));
   document.querySelectorAll('[data-leave]').forEach(b=>b.onclick=()=>doLeave(b.getAttribute('data-leave')));
