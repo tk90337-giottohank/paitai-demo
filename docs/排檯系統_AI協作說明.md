@@ -9,7 +9,7 @@
   - 小姐報班頁：https://tk90337-giottohank.github.io/paitai-demo/v12/girl/
   - 客人點檯頁：https://tk90337-giottohank.github.io/paitai-demo/v12/guest.html
 - 資料庫：Firebase 專案 `paitai-system`（Spark 免費方案，Firestore 在 asia-east1，沒有 Cloud Functions，所有邏輯都在前端＋Firestore 規則）
-- 目前版本：v12.38（小姐轉台時間提醒，手動計時；v12.37 報班／提早下班／正常下班仍在；登入維持 v12.27.1 彈窗優先）。另有未發佈的獨立頁 `v12/rot.html`（畫面上標 v12.38 獨立轉台），不在 GitHub Pages。
+- 目前版本：v12.39（已從版本庫移除用不到的獨立轉台頁。主程式白板的小姐轉台時間提醒仍是 v12.38，手動計時；v12.37 報班／提早下班／正常下班仍在；登入維持 v12.27.1 彈窗優先）。主系統畫面沒有改，登入畫面仍顯示 v12.38。此版先不發佈 GitHub Pages，等冠廷說「上」才上線。
 
 ## 二、技術架構
 純前端 HTML／JavaScript（無框架、無打包），Firebase Auth＋Firestore 即時同步。主要檔案：
@@ -26,8 +26,7 @@
 - `sheet-photo-log.js`：傳統排檯表照片紀錄
 - `payout.js`：當日發薪與領錢簽收
 - `pages.js`：全螢幕單頁導覽（標題列、返回／列印、history）
-- `rot.js`、`rot-core.js`：小姐轉台提醒（手動計時，只提醒不自動轉走）
-- `rot.html`、`rot-page.js`：轉台與目前分店名冊的獨立頁。不登入、不載入 Firebase，示範資料只在該瀏覽器。未改主程式登入與 Firestore 規則。
+- `rot.js`、`rot-core.js`：小姐轉台提醒（手動計時，只提醒不自動轉走）。主程式 `index.html` 載入這兩個檔。
 - `guest.html`、`guest.js`：客人點檯頁（QR 掃碼，免登入）
 - `girl/`：小姐報班頁
 - `i18n.js`、`i18n-data.js`：中越雙語
@@ -186,9 +185,11 @@
 - 不改業務規則、權限、資料或已鎖定金額。登入維持 v12.27.1 彈窗優先。畫面不顯示「特殊」。
 
 
-### 2026-12-10 小姐轉台獨立頁（v12.38 獨立轉台，未上線）
+### 2026-12-11 移除獨立轉台頁（v12.39）
 
-`v12/rot.html` 只放轉台白板、轉台動作，以及目前分店的小姐名冊（新增、改名、標離職／復職，不刪人、不改別間店）。計時與順序沿用 `rot.js`、`rot-core.js`，沒有另寫一套規則。順序頁最下方那個按鈕，畫面上改寫「原包廂」（越文 Phòng gốc），按下去仍是離開這間並記入累積，不會把人送回上一間。白板的「原包廂」仍只打開順序頁。主程式畫面上的「出房」這次沒改。此頁不登入、不讀寫 Firestore；未登入若要看正式 `days.rot` 或名冊就得放寬規則，因此沒有接店家資料。主程式登入、Firestore 規則、Pages 與營業資料都沒有改。
+授權：冠廷「轉台功能獨立網頁 刪除 用不到」。
+
+已從版本庫刪除只給獨立網頁用的 `v12/rot.html`、`v12/rot-page.js`、`v12/rot-page.test.js`，以及 `docs/screenshots/v12.38-rot/`。主程式白板轉台仍用 `rot.js`、`rot-core.js`（`index.html` 繼續載入）。主程式畫面、名冊、帳單、Firestore 規則與 `cloud.js` 沒有改，所以登入畫面版號仍顯示 v12.38。此版先不發佈 GitHub Pages，等冠廷說「上」才上線。
 
 ### 2026-12-10 小姐轉台時間提醒（v12.38）
 
