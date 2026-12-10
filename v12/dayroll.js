@@ -225,6 +225,7 @@ async function performDayRoll(from,to){
  S.carryover={day:from,to,at:rollNow(),by:S.cur?S.cur.name:'系統',items,rooms:roomSnap,note:'換日快照；未關帳包廂已重設離看板並列入待辦，快照可還原補買單。已存帳單不會改。'};
  mergeCarryTodos(items,from);
  if(window.Cloud&&window.Cloud.flushTo)await window.Cloud.flushTo(from,{dayRoll:null});
+ delete S.rot;
  resetRoomsForRollover(from);
  const keep=x=>{if(!x)return false;const t=x.start||x.t;if(!t)return true;return bizDay(t)>=to};
  ['sheetLog','taiLog','revenue','visitLog','orderBonus','redLog','blueLog','finds','decisions'].forEach(k=>{if(Array.isArray(S[k]))S[k]=S[k].filter(e=>keep(e))});

@@ -1,3 +1,4 @@
+// v12.38 版本號。轉台倒數不在小姐手機頁顯示。
 // v12.37 報班／提早下班／正常下班；v12.35–v12.36 當日領錢簽收（明細含介紹費與櫃檯加減）（中／越／泰三行）；歷史仍僅顯示自己近日簽收
 // v12.32 裝置綁定、當日坐台數；歷史／對帳僅幹部以上；離職解除
 // v12.27.1 主畫面 App 也先走 Google 彈窗；失敗顯示錯誤與版本
@@ -11,7 +12,7 @@
 // v12.15 小姐報班（Google＋編號密碼；已取消 Apple）
 import {firebaseConfig} from '../firebase-config.js';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import {bootNamedApp,clearLegacyDefaultSession,authReady} from '../auth-scope.js?v=12.37';
+import {bootNamedApp,clearLegacyDefaultSession,authReady} from '../auth-scope.js?v=12.38';
 import {getAuth,connectAuthEmulator,signInWithEmailAndPassword,signOut,onAuthStateChanged,signInAnonymously,
   GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,updateProfile} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,connectFirestoreEmulator,doc,getDoc,getDocs,setDoc,updateDoc,addDoc,collection,onSnapshot,query,where,runTransaction} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
@@ -28,7 +29,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const $=id=>document.getElementById(id);
 const isiOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const isStandalone=()=>window.matchMedia('(display-mode: standalone)').matches;
-const APP_VER='v12.37';
+const APP_VER='v12.38';
 const useRedirect=()=>false; // 主畫面 App 也先 popup
 let loginHold='';
 const KT_UID='PJGFBvQAUxSQQTdWgMLBsGwx7VN2';

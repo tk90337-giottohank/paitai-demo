@@ -1,0 +1,642 @@
+rules_version = '2';
+// 排檯系統 paitai-system — Firestore 安全規則（v12.35）
+// v12.35 仲介介紹費設定（店長+ 可寫）與櫃檯加減／介紹費報表（幹部+）；已鎖定發放仍不可改原金額
+// v12.33 當日領錢簽收：本人只能寫自己的確認欄；確認後金額鎖定
+// v12.32 裝置綁定／離職解除綁定；小姐只讀自己當日台數；坐台／報班統計僅幹部以上；排檯表照片除老闆+不可刪
+// 角色：小姐/少爺=1 < 幹部=2 < 經理=3 < 店長=4 < 老闆=5 < 特殊（冠廷）=6；tv=唯讀看板（0）；pending=待核准（0）
+// 小姐只能走獨立報班頁，不能讀寫營業日主檔；只讀自己的報班／台數，只寫自己的報班紀錄
+    // users 文件需帶 rank 欄位且必須等於 rank(role)（供查詢過濾）
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function active() { return hasProfile() && me().get('disabled', false) != true; }
+    function rank(r) { return r == '特殊' ? 6 : r == '老闆' ? 5 : r == '店長' ? 4 : r == '經理' ? 3 : r == '幹部' ? 2 : (r == '少爺' || r == '小姐') ? 1 : 0; }
+    function lvl() { return active() ? rank(me().role) : 0; }
+    function isTV() { return active() && me().role == 'tv'; }
+    function isHostess() { return active() && me().role == '小姐'; }
+    function myGirl() { return me().get('girlId', me().get('staffId', '')); }
+    function hostessOk() { return isHostess() && me().get('gone', false) != true; }
+    function myStaff() { return me().get('staffId', ''); }
+    function isPayStaff() {
+      return active() && me().role != '小姐' && me().role != 'pending' && me().role != 'room' && me().role != 'tv'
+        && (staff() || isKitchen() || me().role == '公主');
+    }
+    function isMinePay(d) {
+      return d.kind == 'girl' && hostessOk() && d.personId == myGirl()
+        || d.kind == 'staff' && isPayStaff() && d.personId == myStaff();
+    }
+    function canFixLockedPay() {
+      return lvl() >= 4 || (lvl() >= 2 && me().get('canAdjustLockedPay', false) == true);
+    }
+    function isPayoutMine() { return isMinePay(resource.data); }
+    function payWin7(d) {
+      return d.dayStartMs is number
+        && request.time.toMillis() >= d.dayStartMs
+        && request.time.toMillis() < d.dayStartMs + 604800000;
+    }
+    function payoutWindow7() { return payWin7(resource.data); }
+    function payoutSameDay() {
+      return resource.data.dayStartMs is number
+        && request.time.toMillis() >= resource.data.dayStartMs
+        && request.time.toMillis() < resource.data.dayStartMs + 86400000;
+    }
+    function staff() { return lvl() >= 1 && me().role != '小姐' && me().role != 'pending'; }
+    function reader() { return staff() || isTV(); }
+    function validRole(r) { return r in ['小姐', '少爺', '幹部', '經理', '店長', '老闆', '特殊', 'tv', 'kitchen', 'room', 'pending']; }
+    function isRoomTab() { return active() && me().role == 'room' && me().get('room', '') != ''; }
+    function myRoom() { return me().room; }
+    function isKitchen() { return active() && me().role == 'kitchen'; }
+    function canRoll() {
+      return active() && me().role in ['特殊', '老闆', '店長', '經理', '幹部', '少爺', '小姐', 'room', 'tv', 'kitchen'];
+    }
+    function billFieldsUntouched() {
+      return (!('revenue' in resource.data) || request.resource.data.revenue == resource.data.revenue)
+        && (!('voidedRevenue' in resource.data) || request.resource.data.voidedRevenue == resource.data.voidedRevenue)
+        && (!('staffPay' in resource.data) || request.resource.data.staffPay == resource.data.staffPay);
+    }
+    function rankOk(d) { return d.rank == rank(d.role); }
+    function isGuarantor(d) { return d.role == '特殊' || d.get('staffId', '') == 'kt'; }
+    function actorIsGuanting() { return me().role == '特殊'; }
+
+    // ---- v12.14 客人點檯 QR（未登入、持 token 只能動該房）----
+    function guestTok(t) {
+      return t is string && t.size() >= 16
+        && exists(/databases/$(database)/documents/guestTokens/$(t))
+        && get(/databases/$(database)/documents/guestTokens/$(t)).data.valid == true
+        && request.time.toMillis() < get(/databases/$(database)/documents/guestTokens/$(t)).data.expiresAtMs;
+    }
+    function guestTokRoom(t) {
+      return get(/databases/$(database)/documents/guestTokens/$(t)).data.room;
+    }
+
+    // 店家設定、訊息卡、酒單：所有登入人員可讀，經理/老闆可寫
+    match /config/settings {
+      allow read: if reader() || isHostess();
+      allow write: if lvl() >= 3;
+    }
+    // v12.21 小姐顯示名（依編號；幹部以上可寫，低權限不可改名）
+    match /config/roster {
+      allow read: if reader() || isHostess();
+      allow write: if lvl() >= 2;
+    }
+    // v12.29 分店清單（老闆以上可改名稱；實際也寫在 config/roster.branches 以便相容）
+    match /config/branches {
+      allow read: if reader() || isHostess();
+      allow write: if lvl() >= 5;
+    }
+    // 首次啟用標記：與第一位老闆帳號同一批寫入，之後不可改
+    match /config/boot {
+      allow read: if signedIn();
+      allow create: if signedIn() && !exists(/databases/$(database)/documents/config/boot)
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['特殊', '老闆'];
+      allow update, delete: if false;
+    }
+    // 人員帳號與角色
+    match /users/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid)
+        || actorIsGuanting()
+        || (lvl() >= 2 && resource.data.rank < lvl() && !isGuarantor(resource.data));
+      // 第一位帳號（首次啟用）：特殊（冠廷）或老闆
+      allow create: if signedIn() && request.auth.uid == uid
+        && !exists(/databases/$(database)/documents/config/boot)
+        && getAfter(/databases/$(database)/documents/config/boot).data.uid == uid
+        && request.resource.data.role in ['特殊', '老闆'] && rankOk(request.resource.data) && request.resource.data.get('disabled', false) == false;
+      // Google 新登入：先建立 pending，等幹部以上核准並綁定身分
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == 'pending' && request.resource.data.rank == 0
+        && request.resource.data.get('disabled', false) == false
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40;
+      // v12.32 裝置綁定：匿名帳號在已寫入 girlBinds 後建立自己的小姐身分（編號為身分）
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'anonymous'
+        && request.resource.data.role == '小姐' && request.resource.data.rank == 1
+        && request.resource.data.bind == true
+        && request.resource.data.get('disabled', false) == false
+        && request.resource.data.get('gone', false) != true
+        && request.resource.data.girlId is string
+        && request.resource.data.girlId.size() > 0 && request.resource.data.girlId.size() <= 8
+        && existsAfter(/databases/$(database)/documents/girlBinds/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/girlBinds/$(request.auth.uid)).data.girlId == request.resource.data.girlId
+        && getAfter(/databases/$(database)/documents/girlBinds/$(request.auth.uid)).data.disabled != true;
+      // 老闆以上建立其他人員；只能建立低於自己的職級（不能另開「特殊」）
+      allow create: if lvl() >= 5 && request.auth.uid != uid && validRole(request.resource.data.role)
+        && request.resource.data.role != 'pending'
+        && rank(request.resource.data.role) < lvl() && rankOk(request.resource.data);
+      // 本人可改顯示名稱，或綁定 Google 時寫入 email／provider（不能改角色、編號、權限）
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'email', 'provider'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email'])
+          || (request.resource.data.email is string && request.resource.data.email.size() <= 80))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['provider'])
+          || (request.resource.data.provider is string && request.resource.data.provider.size() <= 80));
+      // 幹部以上改角色或停用；只能改／指派低於自己的職級；除冠廷外不能改冠廷（特殊或 staffId kt）
+      allow update: if lvl() >= 2 && request.auth.uid != uid
+        && validRole(request.resource.data.role) && request.resource.data.role != 'pending'
+        && rank(request.resource.data.role) < lvl()
+        && rankOk(request.resource.data)
+        && (request.resource.data.staffId == resource.data.staffId || resource.data.role == 'pending')
+        && (
+          (actorIsGuanting() && (isGuarantor(resource.data) || rank(resource.data.role) < lvl()))
+          || (!actorIsGuanting() && !isGuarantor(resource.data) && !isGuarantor(request.resource.data)
+            && rank(resource.data.role) < lvl())
+        );
+
+      // v12.30 店長以上可設定幹部職位（含自己）；其他人仍受既有職級限制
+      allow update: if lvl() >= 4
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cadrePost'])
+        && request.resource.data.cadrePost is string
+        && request.resource.data.cadrePost in ['', '店長', '主要幹部', '現場經理', '儲備幹部']
+        && (
+          request.auth.uid == uid
+          || actorIsGuanting()
+          || (!isGuarantor(resource.data) && rank(resource.data.role) < lvl())
+        );
+      // v12.33 店長以上可授予／收回「可修正已鎖金額」（僅幹部或經理；不寫入金鑰）
+      allow update: if lvl() >= 4
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['canAdjustLockedPay'])
+        && request.resource.data.canAdjustLockedPay is bool
+        && rank(resource.data.role) >= 2 && rank(resource.data.role) < 4
+        && (
+          actorIsGuanting()
+          || (!isGuarantor(resource.data) && rank(resource.data.role) < lvl())
+        );
+      allow delete: if false;
+    }
+    // 當日營業資料（每個營業日一份文件）
+    match /days/{day} {
+      allow read: if reader() || isHostess() || isRoomTab() || isKitchen() || (active() && me().role in ['room', 'tv', 'kitchen', '小姐']);
+      allow create: if staff() || canRoll();
+      allow update: if staff() || (canRoll() && billFieldsUntouched());
+      allow delete: if lvl() >= 3;
+    }
+    // 歷史歸檔（每日一份）：幹部以上可看；換日補跑時已登入店內帳號可建立（不得改帳單欄）；修改（手動匯入）幹部以上
+    match /hist/{day} {
+      allow read: if lvl() >= 2 || canRoll();
+      allow create: if staff() || canRoll();
+      allow update: if lvl() >= 2;
+      allow delete: if lvl() >= 3;
+    }
+    // 寄酒：幹部以上
+    match /wine/{id} {
+      allow read, create, update: if lvl() >= 2;
+      allow delete: if lvl() >= 3;
+    }
+    match /wineLog/{id} {
+      allow read: if lvl() >= 2;
+      allow create: if lvl() >= 2 && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+    // 小姐寄放／預支帳本：幹部以上可看、可新增；修改／刪除限經理以上
+    match /ledger/{id} {
+      allow read: if lvl() >= 2;
+      allow create: if lvl() >= 2 && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if lvl() >= 3;
+    }
+    // 員工密碼副本：冠廷（6）可看全部；店長／老闆只能看職級低於自己的人；其他人不能讀。本人改密碼時可寫自己的。
+    match /secrets/{uid} {
+      function targetRank() { return get(/databases/$(database)/documents/users/$(uid)).data.rank; }
+      allow read: if actorIsGuanting() || (lvl() >= 4 && targetRank() < lvl());
+      allow create, update: if (hasProfile() && request.auth.uid == uid)
+        || actorIsGuanting() || (lvl() >= 4 && targetRank() < lvl());
+      allow delete: if false;
+    }
+    // 餐點菜單（v12.21）：公開唯讀（客人 QR 點菜／點酒只需品名與價格）；經理以上可改
+    match /menu/{id} {
+      allow read: if true;
+      allow write: if lvl() >= 3;
+    }
+    // 點餐單（v12.2）：少爺以上點餐；廚房只能改狀態（製作中／已出餐）
+    match /orders/{id} {
+      allow read: if reader() || isKitchen() || (isRoomTab() && resource.data.room == myRoom()) || (request.auth == null && resource.data.guestToken is string && guestTok(resource.data.guestToken) && resource.data.room == guestTokRoom(resource.data.guestToken));
+      // 包廂平板（v12.6）：只能替自己綁定的包廂點餐／點酒
+      allow create: if isRoomTab() && request.resource.data.room == myRoom()
+        && request.resource.data.createdBy == request.auth.uid && request.resource.data.status == '待做'
+        && request.resource.data.fromGuest == true
+        && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 60
+        && request.resource.data.businessDay is string && request.resource.data.createdAt is number;
+      allow create: if request.auth == null
+        && request.resource.data.guestToken is string
+        && guestTok(request.resource.data.guestToken)
+        && request.resource.data.room == guestTokRoom(request.resource.data.guestToken)
+        && request.resource.data.fromGuest == true
+        && request.resource.data.status == '待做'
+        && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 60
+        && request.resource.data.businessDay is string && request.resource.data.createdAt is number;
+      allow create: if staff() && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.status == '待做'
+        && request.resource.data.room is string && request.resource.data.items is list
+        && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 60
+        && request.resource.data.businessDay is string && request.resource.data.createdAt is number;
+      allow update: if (staff()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'statusAt', 'statusBy', 'items', 'note'])
+          && request.resource.data.status in ['待做', '製作中', '已出餐', '取消'])
+        // 換包廂（v12.5）：幹部以上可把點單改到新包廂
+        || (lvl() >= 2
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['room', 'movedFrom'])
+          && request.resource.data.room is string)
+        || (isKitchen()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'statusAt', 'statusBy'])
+          && request.resource.data.status in ['製作中', '已出餐']
+          && request.resource.data.statusBy == request.auth.uid);
+      allow delete: if lvl() >= 3;
+    }
+    // 登入紀錄（v12.3）：本人建立自己的紀錄；冠廷看全部、可刪；老闆／店長只看職級低於自己的紀錄
+    match /loginLogs/{id} {
+      allow create: if hasProfile() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.rank == rank(me().role)
+        && request.resource.data.atMs is number;
+      allow read: if actorIsGuanting() || (lvl() >= 4 && resource.data.rank < lvl());
+      allow update: if false;
+      allow delete: if actorIsGuanting();
+    }
+    // v12.27.1 Google 登入失敗紀錄（未登入也可寫入，供主畫面 App 排查；欄位受限）
+    match /loginFails/{id} {
+      allow create: if request.resource.data.atMs is number
+        && request.resource.data.type is string
+        && request.resource.data.type.size() <= 40
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 300
+        && request.resource.data.userAgent is string
+        && request.resource.data.userAgent.size() <= 400
+        && request.resource.data.keys().hasOnly(['atMs','atTaipei','type','code','message','userAgent','device','standalone','ver','page']);
+      allow read: if actorIsGuanting();
+      allow update: if false;
+      allow delete: if actorIsGuanting();
+    }
+    // 包廂平板（v12.6）：可點小姐清單（只有編號、名字、照片）
+    match /public/avail {
+      allow read: if reader() || isRoomTab();
+      allow write: if staff();
+    }
+    // 包廂平板（v12.6）：客人需求（點小姐／呼叫 少爺/公主）
+    match /guestReq/{id} {
+      allow read: if reader() || (isRoomTab() && resource.data.room == myRoom()) || (request.auth == null && resource.data.guestToken is string && guestTok(resource.data.guestToken) && resource.data.room == guestTokRoom(resource.data.guestToken));
+      allow create: if isRoomTab() && request.resource.data.room == myRoom()
+        && request.resource.data.createdBy == request.auth.uid && request.resource.data.status == '已送出'
+        && request.resource.data.type in ['點小姐', '呼叫', '續番選擇']
+        && request.resource.data.girls is list && request.resource.data.girls.size() <= 10
+        && request.resource.data.businessDay is string && request.resource.data.createdAt is number;
+      // 客人掃 QR（未登入）：只能替 token 綁定的包廂送出需求
+      allow create: if request.auth == null
+        && request.resource.data.guestToken is string
+        && guestTok(request.resource.data.guestToken)
+        && request.resource.data.room == guestTokRoom(request.resource.data.guestToken)
+        && request.resource.data.fromGuest == true
+        && request.resource.data.status == '已送出'
+        && request.resource.data.type in ['點小姐', '呼叫', '續番選擇']
+        && request.resource.data.girls is list && request.resource.data.girls.size() <= 10
+        && request.resource.data.businessDay is string && request.resource.data.createdAt is number;
+      allow update: if staff()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledBy', 'handledByName', 'handledAt'])
+        && request.resource.data.status in ['已確認', '已拒絕', '已處理'];
+      allow delete: if lvl() >= 3;
+    }
+    // 操作紀錄：只能新增，不能改不能刪
+
+
+    match /guestTokens/{t} {
+      // 文件 ID 即密鑰：允許單筆讀取（不可 list）；過期或作廢仍可讀以顯示失效原因
+      allow get: if true;
+      allow list: if staff() || isRoomTab();
+      allow create: if (lvl() >= 2 || isRoomTab())
+        && request.resource.data.token == t
+        && request.resource.data.room is string
+        && request.resource.data.valid == true
+        && request.resource.data.expiresAtMs is number
+        && (!isRoomTab() || request.resource.data.room == myRoom());
+      allow update: if lvl() >= 2
+        || (isRoomTab() && resource.data.room == myRoom() && request.resource.data.room == myRoom());
+      allow delete: if lvl() >= 3;
+      match /view/{id} {
+        allow read: if guestTok(t) || staff() || isRoomTab();
+        allow write: if staff() || (isRoomTab() && get(/databases/$(database)/documents/guestTokens/$(t)).data.room == myRoom());
+      }
+    }
+    // ---- v12.14 小姐自助報班（獨立頁；自動匯入今日排檯）----
+    match /girlCheckin/{id} {
+      // v12.32 全體報班名單僅幹部以上；小姐只讀自己；離職／已停用不可再報班
+      allow read: if lvl() >= 2 || isRoomTab()
+        || (hostessOk() && resource.data.girlId == myGirl());
+      allow create: if hostessOk()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.girlId == myGirl()
+        && request.resource.data.day is string
+        && request.resource.data.on is bool;
+      allow create: if lvl() >= 2
+        && request.resource.data.girlId is string
+        && request.resource.data.day is string
+        && request.resource.data.on is bool
+        && request.resource.data.src in ['staff', 'test'];
+      allow update: if hostessOk()
+        && resource.data.girlId == myGirl() && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.girlId == myGirl()
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.on is bool;
+      allow update: if lvl() >= 2
+        && request.resource.data.girlId is string
+        && request.resource.data.on is bool;
+      // 幹部處理「已有番不能自行取消」等標記
+      allow update: if lvl() >= 2;
+      allow delete: if hostessOk() && resource.data.girlId == myGirl() && resource.data.uid == request.auth.uid
+        || lvl() >= 3;
+    }
+    // 小姐只看自己的台數／歷史（由排檯端寫入，不經手營業日主檔）
+    match /girlHist/{id} {
+      // v12.32 台數歷史／對帳僅幹部以上；小姐最多只能讀「目前這一個營業日」自己的台數
+      allow read: if lvl() >= 2
+        || (hostessOk()
+          && resource.data.girlId == myGirl()
+          && resource.data.dayStartMs is number
+          && request.time.toMillis() >= resource.data.dayStartMs
+          && request.time.toMillis() < resource.data.dayStartMs + 86400000);
+      allow create, update: if staff();
+      allow delete: if lvl() >= 3;
+    }
+
+    // v12.32 一次性綁定碼（幹部發出；小姐匿名登入後單次使用）
+    match /girlBindTokens/{id} {
+      allow read: if lvl() >= 2
+        || (signedIn()
+          && resource.data.used != true
+          && resource.data.revoked != true
+          && resource.data.expiresAtMs is number
+          && resource.data.expiresAtMs > request.time.toMillis());
+      allow create: if lvl() >= 2
+        && request.resource.data.girlId is string
+        && request.resource.data.branchId is string
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.used == false
+        && request.resource.data.revoked == false;
+      allow update: if signedIn()
+        && resource.data.used != true
+        && resource.data.revoked != true
+        && resource.data.expiresAtMs > request.time.toMillis()
+        && request.resource.data.used == true
+        && request.resource.data.usedBy == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedAt', 'usedBy']);
+      allow update: if lvl() >= 2
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['revoked', 'revokedAt', 'revokedBy', 'revokeReason']);
+      allow delete: if false;
+    }
+
+    // v12.32 裝置綁定（文件 id＝匿名 uid；離職或解除後 disabled，規則即拒絕）
+    match /girlBinds/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid || lvl() >= 2;
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'anonymous'
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.girlId is string
+        && request.resource.data.token is string
+        && request.resource.data.disabled == false
+        && exists(/databases/$(database)/documents/girlBindTokens/$(request.resource.data.token))
+        && get(/databases/$(database)/documents/girlBindTokens/$(request.resource.data.token)).data.girlId == request.resource.data.girlId
+        && get(/databases/$(database)/documents/girlBindTokens/$(request.resource.data.token)).data.used != true
+        && get(/databases/$(database)/documents/girlBindTokens/$(request.resource.data.token)).data.revoked != true
+        && get(/databases/$(database)/documents/girlBindTokens/$(request.resource.data.token)).data.expiresAtMs > request.time.toMillis();
+      allow update: if signedIn() && request.auth.uid == uid
+        && resource.data.disabled != true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen', 'lastUa', 'lastAtTaipei', 'platform']);
+      allow update: if lvl() >= 2
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['disabled', 'unboundAt', 'unboundBy', 'unboundByName', 'unboundNote']);
+      allow delete: if false;
+    }
+
+    match /girlBindLog/{id} {
+      allow read: if lvl() >= 2;
+      allow create: if lvl() >= 2 && request.resource.data.by == request.auth.uid
+        && request.resource.data.action is string;
+      allow create: if signedIn()
+        && request.resource.data.action == 'bind'
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.girlId is string;
+      allow update, delete: if false;
+    }
+    // 少爺／公主打卡（含 GPS）；本人讀自己的，幹部以上讀全部並可標記審核
+    match /punches/{id} {
+      allow read: if staff() && (lvl() >= 2 || resource.data.uid == request.auth.uid);
+      allow create: if staff() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.type in ['in', 'out']
+        && request.resource.data.day is string
+        && request.resource.data.lat is number
+        && request.resource.data.lng is number;
+      allow update: if lvl() >= 2
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['review', 'reviewBy', 'reviewByName', 'reviewNote', 'reviewAt']);
+      allow delete: if false;
+    }
+    // 請假：本人申請／撤回；幹部以上核准或駁回
+    match /leaves/{id} {
+      allow read: if staff() && (lvl() >= 2 || resource.data.uid == request.auth.uid);
+      allow create: if staff() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == '待核准'
+        && request.resource.data.start is string && request.resource.data.end is string;
+      allow update: if staff() && resource.data.uid == request.auth.uid
+        && resource.data.status == '待核准'
+        && request.resource.data.status == '已取消'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow update: if lvl() >= 2
+        && resource.data.status == '待核准'
+        && request.resource.data.status in ['已核准', '已駁回']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedByName', 'decisionNote', 'decidedAt', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // v12.18 傳統排檯表照片／匯入佇列（幹部以上；照片可分塊）
+    match /sheetImports/{id} {
+      allow read: if lvl() >= 2;
+      allow create: if lvl() >= 2
+        && request.resource.data.day is string
+        && request.resource.data.status == 'queued'
+        && request.resource.data.by == request.auth.uid;
+      allow update: if lvl() >= 2;
+      allow delete: if lvl() >= 5;
+      match /photos/{pid} {
+        allow read: if lvl() >= 2;
+        allow create, update: if lvl() >= 2;
+        allow delete: if lvl() >= 5;
+      }
+      match /chunks/{cid} {
+        allow read: if lvl() >= 2;
+        allow create, update: if lvl() >= 2;
+        allow delete: if lvl() >= 5;
+      }
+    }
+
+    // v12.25 匯入備份／校對（幹部以上可讀寫校對欄；不可刪、不可改原始辨識與已存列）
+    match /importArchive/{id} {
+      allow read: if lvl() >= 2;
+      allow create: if lvl() >= 2
+        && request.resource.data.day is string
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.status == '待校對';
+      allow update: if lvl() >= 2
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['reviewed', 'reviewedAt', 'reviewedBy', 'reviewedByName', 'reviewedRows', 'status', 'reviewNote'])
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.by == resource.data.by
+        && request.resource.data.raw == resource.data.raw
+        && request.resource.data.saved == resource.data.saved;
+      allow delete: if false;
+    }
+
+
+    // v12.33 當日領錢簽收（確認後不可改原金額；調整為子集合）
+    match /payouts/{id} {
+      allow read: if lvl() >= 2 || (isPayoutMine() && payoutWindow7());
+      allow create: if lvl() >= 2
+        && request.resource.data.day is string
+        && request.resource.data.kind in ['girl', 'staff']
+        && request.resource.data.personId is string
+        && request.resource.data.branchId is string
+        && request.resource.data.amount is number
+        && request.resource.data.status in ['unpaid', 'paid']
+        && request.resource.data.dayStartMs is number
+        && request.resource.data.paidBy == request.auth.uid;
+      allow update: if lvl() >= 2
+        && resource.data.status in ['unpaid', 'paid']
+        && request.resource.data.status in ['unpaid', 'paid']
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.kind == resource.data.kind
+        && request.resource.data.personId == resource.data.personId
+        && request.resource.data.branchId == resource.data.branchId
+        && request.resource.data.amount is number;
+      // 幹部現場簽收，或店長請再確認（不可改原金額）
+      allow update: if lvl() >= 2
+        && resource.data.status == 'paid'
+        && request.resource.data.status in ['confirmed', 'disputed']
+        && request.resource.data.amount == resource.data.amount
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.personId == resource.data.personId
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'confirmedAt', 'confirmedAtTaipei', 'confirmUid', 'confirmMethod', 'confirmNote', 'confirmUa', 'signature', 'updatedAt']);
+      allow update: if canFixLockedPay()
+        && resource.data.status in ['confirmed', 'disputed']
+        && request.resource.data.status == 'paid'
+        && request.resource.data.amount == resource.data.amount
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.personId == resource.data.personId;
+      allow update: if canFixLockedPay()
+        && request.resource.data.amount == resource.data.amount
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.personId == resource.data.personId
+        && request.resource.data.kind == resource.data.kind
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt', 'adjustments']);
+      // 本人簽收（僅已發待確認、當日營業時段、只動確認欄）
+      allow update: if isPayoutMine()
+        && payoutSameDay()
+        && resource.data.status == 'paid'
+        && request.resource.data.status in ['confirmed', 'disputed']
+        && request.resource.data.amount == resource.data.amount
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.personId == resource.data.personId
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'confirmedAt', 'confirmedAtTaipei', 'confirmUid', 'confirmMethod', 'confirmNote', 'confirmUa', 'signature', 'updatedAt']);
+      allow delete: if false;
+      match /adjustments/{aid} {
+        allow read: if lvl() >= 2
+          || (isMinePay(get(/databases/$(database)/documents/payouts/$(id)).data)
+            && payWin7(get(/databases/$(database)/documents/payouts/$(id)).data));
+        allow create: if canFixLockedPay()
+          && request.resource.data.amt is number
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() > 0
+          && request.resource.data.by == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+    match /payoutLog/{id} {
+      allow read: if lvl() >= 2;
+      allow create: if signedIn()
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.action is string;
+      allow update, delete: if false;
+    }
+
+
+    // v12.35 仲介介紹費預設單價（店長以上可改；幹部以上可讀）
+    match /config/paySettings {
+      allow read: if lvl() >= 2;
+      allow create, update: if lvl() >= 4
+        && request.resource.data.introFeeRate is number
+        && request.resource.data.introFeeRate >= 0
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+    // v12.35 每位小姐（分店＋編號）介紹費開關與單價；自 effectiveFrom 起算，歷史只新增
+    match /girlPaySettings/{id} {
+      allow read: if lvl() >= 2;
+      allow create, update: if lvl() >= 4
+        && request.resource.data.branchId is string
+        && request.resource.data.girlId is string
+        && request.resource.data.introOn is bool
+        && request.resource.data.rate is number
+        && request.resource.data.rate >= 0
+        && request.resource.data.effectiveFrom is string
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+      match /history/{hid} {
+        allow read: if lvl() >= 2;
+        allow create: if lvl() >= 4
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.effectiveFrom is string;
+        allow update, delete: if false;
+      }
+    }
+    // v12.35 當日櫃檯寄放／小費寄放／店家補貼（幹部+；作廢不刪；已鎖定發放的更正仍走 adjustments）
+    match /girlPayDays/{id} {
+      allow read: if lvl() >= 2;
+      allow create: if lvl() >= 2
+        && request.resource.data.day is string
+        && request.resource.data.branchId is string
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow update: if lvl() >= 2
+        && request.resource.data.day == resource.data.day
+        && request.resource.data.branchId == resource.data.branchId;
+      allow delete: if false;
+      match /lines/{lid} {
+        allow read: if lvl() >= 2;
+        allow create: if lvl() >= 2
+          && request.resource.data.girlId is string
+          && request.resource.data.type in ['hold', 'tipHold', 'subsidy']
+          && request.resource.data.amt is number
+          && request.resource.data.amt > 0
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.day is string
+          && request.resource.data.note is string
+          && (request.resource.data.type != 'subsidy' || request.resource.data.note.size() > 0);
+        allow update: if lvl() >= 2
+          && request.resource.data.day == resource.data.day
+          && request.resource.data.girlId == resource.data.girlId
+          && request.resource.data.type == resource.data.type
+          && request.resource.data.amt == resource.data.amt
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['voided', 'voidedAt', 'voidedBy', 'voidedByName', 'voidedAtTaipei']);
+        allow delete: if false;
+      }
+    }
+
+    match /audit/{id} {
+      allow read: if lvl() >= 3;
+      allow create: if staff() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+    // v12.23 權限變更紀錄（誰、從→到、台北時間）
+    match /permLog/{id} {
+      allow read: if lvl() >= 2;
+      allow create: if lvl() >= 2
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.atTaipei is string
+        && request.resource.data.targetUid is string;
+      allow update, delete: if false;
+    }
+  }
+}

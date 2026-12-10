@@ -1,5 +1,6 @@
 rules_version = '2';
-// 排檯系統 paitai-system — Firestore 安全規則（v12.35）
+// 排檯系統 paitai-system — Firestore 安全規則（v12.38）
+// v12.38 轉台計時：days.rot 僅幹部以上可改；config/settings.rotRemind 僅店長以上可改。其餘權限維持。
 // v12.35 仲介介紹費設定（店長+ 可寫）與櫃檯加減／介紹費報表（幹部+）；已鎖定發放仍不可改原金額
 // v12.33 當日領錢簽收：本人只能寫自己的確認欄；確認後金額鎖定
 // v12.32 裝置綁定／離職解除綁定；小姐只讀自己當日台數；坐台／報班統計僅幹部以上；排檯表照片除老闆+不可刪
@@ -56,6 +57,12 @@ service cloud.firestore {
         && (!('voidedRevenue' in resource.data) || request.resource.data.voidedRevenue == resource.data.voidedRevenue)
         && (!('staffPay' in resource.data) || request.resource.data.staffPay == resource.data.staffPay);
     }
+    function rotFieldUntouched() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['rot']);
+    }
+    function rotRemindUntouched() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['rotRemind']);
+    }
     function rankOk(d) { return d.rank == rank(d.role); }
     function isGuarantor(d) { return d.role == '特殊' || d.get('staffId', '') == 'kt'; }
     function actorIsGuanting() { return me().role == '特殊'; }
@@ -71,10 +78,12 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/guestTokens/$(t)).data.room;
     }
 
-    // 店家設定、訊息卡、酒單：所有登入人員可讀，經理/老闆可寫
+    // 店家設定：登入可讀。經理以上可寫；rotRemind（轉台提醒分鐘）僅店長以上可寫。
     match /config/settings {
       allow read: if reader() || isHostess();
-      allow write: if lvl() >= 3;
+      allow delete: if lvl() >= 3;
+      allow create: if lvl() >= 4 || (lvl() >= 3 && !request.resource.data.keys().hasAny(['rotRemind']));
+      allow update: if lvl() >= 4 || (lvl() >= 3 && rotRemindUntouched());
     }
     // v12.21 小姐顯示名（依編號；幹部以上可寫，低權限不可改名）
     match /config/roster {
@@ -171,8 +180,8 @@ service cloud.firestore {
     // 當日營業資料（每個營業日一份文件）
     match /days/{day} {
       allow read: if reader() || isHostess() || isRoomTab() || isKitchen() || (active() && me().role in ['room', 'tv', 'kitchen', '小姐']);
-      allow create: if staff() || canRoll();
-      allow update: if staff() || (canRoll() && billFieldsUntouched());
+      allow create: if (staff() || canRoll()) && (lvl() >= 2 || !request.resource.data.keys().hasAny(['rot']));
+      allow update: if (staff() || (canRoll() && billFieldsUntouched())) && (lvl() >= 2 || rotFieldUntouched());
       allow delete: if lvl() >= 3;
     }
     // 歷史歸檔（每日一份）：幹部以上可看；換日補跑時已登入店內帳號可建立（不得改帳單欄）；修改（手動匯入）幹部以上

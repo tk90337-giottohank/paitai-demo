@@ -37,7 +37,12 @@
     '櫃檯寄放／補貼':'Gửi quầy / hỗ trợ',
     '新增寄放／補貼':'Thêm gửi quầy / hỗ trợ',
     '提早下班':'Về sớm',
-    '小姐報班統計':'Thống kê điểm danh'
+    '小姐報班統計':'Thống kê điểm danh',
+    '更動時間':'Sửa giờ chuyển bàn',
+    '轉到包廂':'Chuyển sang phòng',
+    '加上號碼':'Thêm số',
+    '轉台計時':'Giờ chuyển bàn',
+    '轉台提醒分鐘':'Phút nhắc chuyển bàn'
   };
 
   const stack=[];
