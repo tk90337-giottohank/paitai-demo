@@ -99,6 +99,17 @@ eq(note.indexOf('ra phòng'),-1,'note Vietnamese has no ra phòng');
 eq(note.indexOf('不能原包廂')>0,true,'note uses 原包廂');
 eq(note.indexOf('không thể phòng gốc')>0,true,'note Vietnamese uses phòng gốc');
 eq(C.roomElapsed(built.stay,1000000000000),12*60000,'current room 12:00');
+const auto=index.slice(index.indexOf('function autoFill'), index.indexOf('function undoFill'));
+eq(auto.indexOf("seat("),-1,'報班後的保檯補位不再派檯');
+eq(auto.indexOf('不會自動排進這一番')>0,true,'autoFill only suggests');
+const girlApp=fs.readFileSync(path.join(__dirname,'girl/app.js'),'utf8');
+eq(girlApp.indexOf('不會自動排進第一番')>0,true,'報班提示改為等勾選');
+eq(girlApp.indexOf('系統會自動把你加入今天的排檯')>=0,false,'舊的自動排台提示已拿掉');
+const rotSrc=fs.readFileSync(path.join(__dirname,'rot.js'),'utf8');
+const moveFn=rotSrc.slice(rotSrc.indexOf('function move('), rotSrc.indexOf('function sessionMin'));
+eq(moveFn.indexOf('dropCheck'),-1,'轉台不再清掉原包廂的勾');
+eq(moveFn.indexOf('rememberLeft'),-1,'轉台不再把原包廂號碼藏起來');
+eq(moveFn.indexOf('rec.checks[from]=true')>0,true,'轉台留下原包廂號碼');
 eq(C.remainMs(built.stay,1000000000000,25),13*60000,'13 min left on 1 table');
 
 if(bad){console.error(bad+' failed / '+n);process.exit(1)}

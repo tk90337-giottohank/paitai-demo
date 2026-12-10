@@ -373,10 +373,14 @@ function decide(type,g,choice,extra){const d=new Date(),sg=signals();S.decisions
 function setGov(id,v){const g=G(id);const reason=v?prompt('原因（可空白）',''):'';g.gov=v||null;decide('點檯可用性',g,v||'auto',{reason:reason||''});log(`幹部 ${S.op||'未填'}：${g.name} ${v=='pause'?'暫停點檯':v=='open'?'開放點檯':'恢復自動'}${reason?'（'+reason+'）':''}`);render()}
 function guestPick(id){S.reqs.push({id:now()+id,room:guestRoom,girl:id,t:now()});toast(`紅筆點檯請求：${guestRoom} 點 ${id}號`);renderGuest();render()}
 function reqDo(i,ok){const q=S.reqs.splice(i,1)[0],g=G(q.girl);decide('紅筆請求',g,ok?'accept':'decline',{room:q.room});if(ok){if(g.room&&g.room!=q.room&&!confirm(`${g.name} 已在 ${g.room}，確定撞檯改派？`)){S.reqs.splice(i,0,q);return}seat(g,q.room,'red');log(`【紅筆】${q.room} 客人點 ${g.name}，控台確認`)}else toast(`已通知 ${q.room}：${g.id}號 目前無法前往`,true);render()}
+const baoSuggestSeen=Object.create(null);
 function autoFill(){if(C().autoFill!='開')return;for(const r in S.rooms){const x=S.rooms[r];if(!x.bao||x.autoOff)continue;
- while(S.girls.filter(g=>g.room==r).length<x.bao.m){const c=girlsHere().filter(g=>g.on&&!g.leave&&g.status=='休息室'&&g.room!=r).sort((a,b)=>(a.tables||0)-(b.tables||0)||(a.idleSince||0)-(b.idleSince||0))[0];
-  if(!c){if(!x.noneWarned){x.noneWarned=true;toast(`${r} 保檯不足，無可補人員`,true)}break}
-  x.noneWarned=false;const before=c.tables||0;seat(c,r,'fill');x.lastAuto=c.id;toast(`系統自動補人：${c.id}號 → ${r}（今日 ${before} 檯）`)}}}
+ const have=S.girls.filter(g=>g.room==r).length,need=x.bao.m-have;if(need<=0){x.noneWarned=false;continue}
+ const cand=girlsHere().filter(g=>g.on&&!g.leave&&!g.gone&&g.status=='休息室'&&g.room!=r).sort((a,b)=>(a.tables||0)-(b.tables||0)||(a.idleSince||0)-(b.idleSince||0));
+ const ids=cand.slice(0,need).map(g=>g.id);
+ if(!ids.length){if(!x.noneWarned){x.noneWarned=true;toast(`${r} 保檯人數不足，沒有可建議的小姐（不自動排台）`,true)}continue}
+ x.noneWarned=false;const key=r+'|'+ids.join(',');if(baoSuggestSeen[key])continue;baoSuggestSeen[key]=1;
+ toast(`${r} 保檯可建議 ${ids.join('、')}。請客人或店家勾選，不會自動排進這一番。`);log(`${r} 保檯建議 ${ids.map(id=>id+'號').join('、')}，未派檯、未進第一番`)}}
 function undoFill(r){const x=S.rooms[r],g=G(x.lastAuto);if(g&&g.room==r){leave(g,'控台撤銷補人');g.tables=Math.max(0,g.tables-1);g.status='休息室';g.idleSince=now()}x.lastAuto=null;x.autoOff=true;log(`${r} 撤銷自動補人，此房自動補人暫停`);render()}
 function tick0(){const n=now();autoFill();privTick(n);for(const r in S.rooms){const x=S.rooms[r];if(!x.warned&&x.end-n<=C().renewMin*60000){x.warned=true;log(`⚠ ${r} 剩 ${C().renewMin} 分，請詢問續番`)}}
 S.autos=[];

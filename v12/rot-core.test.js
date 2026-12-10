@@ -124,5 +124,13 @@ eq(C.leaveOk({room:'201'},'201'),true,'在這間可以出房');
 eq(C.leaveOk({room:'201'},'103'),false,'不在這間不能出房');
 eq(C.leaveOk(null,'201'),false,'沒有計時不能出房');
 
+const kept={checks:{A:true},stay:null};
+const pinsKeep={A:['36']};
+C.relocatePin(pinsKeep,'A','B','36');
+eq(pinsKeep.A,[],'進行中的磁鐵跟到新房間');
+eq(pinsKeep.B,['36'],'新房間有磁鐵');
+eq(kept.checks.A,true,'上一間的勾留著，白板號碼還看得到');
+eq(C.pinRoomsOf(pinsKeep,'36'),['B'],'同時台數用的磁鐵只算新房間');
+
 if(bad){console.error(bad+' failed / '+n);process.exit(1)}
 console.log('ok '+n+' checks');
