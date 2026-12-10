@@ -47,7 +47,7 @@ dialog input[type=text]{width:100%;box-sizing:border-box}#sugg{width:100%}#guest
 .wb5{display:grid;grid-template-columns:repeat(4,1fr);background:#f6f6f2;border:8px solid #b9bcc2;border-radius:6px;color:#1b3fa0;margin-top:8px}
 .wc{border:3px solid #c9a227;min-height:clamp(150px,30vh,420px);padding:6px;position:relative;min-width:0;overflow:hidden}.wc.wsoon{background:#ffecec}
 .wl{display:inline-block;background:#fff;border:2px solid #222;color:#111;font-weight:900;font-size:clamp(18px,2.4vw,46px);padding:0 6px;margin-right:6px}
-.wh{font-size:clamp(16px,1.9vw,36px);margin-right:6px;font-weight:bold}.wh small{font-size:.55em;color:#666;margin-left:2px}.wo{display:inline-block;border:3px solid #1b3fa0;border-radius:50%;padding:0 6px;font-size:clamp(16px,1.9vw,36px);font-weight:bold;margin-right:6px}
+.wh{font-size:clamp(16px,1.9vw,36px);margin-right:6px;font-weight:bold;color:#142033}.zheng{display:inline-block;width:28px;height:32px;vertical-align:-6px;margin:0 3px}.zheng path{fill:none;stroke:#142033;stroke-width:3.2;stroke-linecap:square}.wh small{font-size:.55em;color:#666;margin-left:2px}.wo{display:inline-block;border:3px solid #1b3fa0;border-radius:50%;padding:0 6px;font-size:clamp(16px,1.9vw,36px);font-weight:bold;margin-right:6px}
 .wb{font-size:clamp(16px,1.9vw,36px);font-weight:bold;margin-right:6px;color:#0a5;white-space:nowrap;display:inline-block}.wbody{display:flex;justify-content:space-between;gap:6px;margin-top:4px}
 .wnums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px;flex:1}.wn{font-size:clamp(22px,3vw,60px);font-weight:bold;line-height:1.15;display:flex;align-items:center;gap:6px}
 .wpv{text-decoration:underline;text-decoration-thickness:.12em;text-underline-offset:.12em}.dot{display:inline-block;width:.45em;height:.45em;border-radius:50%;background:#111;box-shadow:inset -2px -2px 3px #555}
@@ -159,6 +159,7 @@ dialog input[type=text]{width:100%;box-sizing:border-box}#sugg{width:100%}#guest
 <section><b>模擬感應（門口讀卡器）</b><br>包廂 <select id=sr></select><select id=sa><option value=''>（包廂門）</option><option value=R-LOUNGE>休息室讀卡器</option><option value=R-DINE>餐廳讀卡器</option></select> 標籤 <input id=stag value="TAG08" size=7> <select id=sd><option value=in>進</option><option value=out>出</option><option value="">未知</option></select> <button onclick="handleDoorEvent({readerId:sa.value||'R-'+sr.value,roomId:sr.value,tagId:stag.value.trim(),timestamp:Date.now(),direction:sd.value||null})">送出感應</button></section>
 <section><b>事件紀錄</b><div id="log"></div></section></div></main>
 <div id=cbtv style='display:none'></div><div id=page style='display:none'></div><div id=board style='display:none'></div><div id=guest style='display:none'></div><div id=toasts style='position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:9'></div><dialog id="dlg"><form method="dialog" id="dform"></form></dialog>
+<script src="tally.js?v=12.38"></script>
 <script>
 const K='hostessMVP_v5';const ROSTER=[["07","LaLa"],["09","可樂"],["10","翠翠"],["15","LYLY"],["16","小薇"],["18","晶晶"],["19","甜蜜"],["20","多多"],["22","小花"],["25","雪兒"],["26","蜜桃"],["28","百合"],["31","如意"],["32","安妮"],["33","珊珊"],["35","葡萄"],["56","餅乾"],["57","冰冰"],["59","糖果"],["66","小白"],["67","天心"],["69","恩恩"],["70","月亮"],["71","蜜兒"],["76","小咪"],["77","太陽"],["86","MoMo"],["88","AA"],["90","兔兔"],["92","寶寶"],["93","依琳"],["96","天兒"],["98","小不點"],["99","水水"]];const STAFF=[["S01","綺","外場少爺"],["S02","俊","廚房"],["S03","慶","廚房"],["S04","晨","外場少爺"],["S05","豪","外場少爺"],["S06","龍","外場少爺"],["S07","樂","外場少爺"],["S08","仁","外場少爺"],["S09","潔","外場少爺"],["S10","銘","外場少爺"],["S11","睿","外場少爺"],["S12","吳","外場少爺"]];
 const DEFAULT_BRANCH='xindian';
@@ -373,10 +374,14 @@ function decide(type,g,choice,extra){const d=new Date(),sg=signals();S.decisions
 function setGov(id,v){const g=G(id);const reason=v?prompt('原因（可空白）',''):'';g.gov=v||null;decide('點檯可用性',g,v||'auto',{reason:reason||''});log(`幹部 ${S.op||'未填'}：${g.name} ${v=='pause'?'暫停點檯':v=='open'?'開放點檯':'恢復自動'}${reason?'（'+reason+'）':''}`);render()}
 function guestPick(id){S.reqs.push({id:now()+id,room:guestRoom,girl:id,t:now()});toast(`紅筆點檯請求：${guestRoom} 點 ${id}號`);renderGuest();render()}
 function reqDo(i,ok){const q=S.reqs.splice(i,1)[0],g=G(q.girl);decide('紅筆請求',g,ok?'accept':'decline',{room:q.room});if(ok){if(g.room&&g.room!=q.room&&!confirm(`${g.name} 已在 ${g.room}，確定撞檯改派？`)){S.reqs.splice(i,0,q);return}seat(g,q.room,'red');log(`【紅筆】${q.room} 客人點 ${g.name}，控台確認`)}else toast(`已通知 ${q.room}：${g.id}號 目前無法前往`,true);render()}
+const baoSuggestSeen=Object.create(null);
 function autoFill(){if(C().autoFill!='開')return;for(const r in S.rooms){const x=S.rooms[r];if(!x.bao||x.autoOff)continue;
- while(S.girls.filter(g=>g.room==r).length<x.bao.m){const c=girlsHere().filter(g=>g.on&&!g.leave&&g.status=='休息室'&&g.room!=r).sort((a,b)=>(a.tables||0)-(b.tables||0)||(a.idleSince||0)-(b.idleSince||0))[0];
-  if(!c){if(!x.noneWarned){x.noneWarned=true;toast(`${r} 保檯不足，無可補人員`,true)}break}
-  x.noneWarned=false;const before=c.tables||0;seat(c,r,'fill');x.lastAuto=c.id;toast(`系統自動補人：${c.id}號 → ${r}（今日 ${before} 檯）`)}}}
+ const have=S.girls.filter(g=>g.room==r).length,need=x.bao.m-have;if(need<=0){x.noneWarned=false;continue}
+ const cand=girlsHere().filter(g=>g.on&&!g.leave&&!g.gone&&g.status=='休息室'&&g.room!=r).sort((a,b)=>(a.tables||0)-(b.tables||0)||(a.idleSince||0)-(b.idleSince||0));
+ const ids=cand.slice(0,need).map(g=>g.id);
+ if(!ids.length){if(!x.noneWarned){x.noneWarned=true;toast(`${r} 保檯人數不足，沒有可建議的小姐（不自動排台）`,true)}continue}
+ x.noneWarned=false;const key=r+'|'+ids.join(',');if(baoSuggestSeen[key])continue;baoSuggestSeen[key]=1;
+ toast(`${r} 保檯可建議 ${ids.join('、')}。請客人或店家勾選，不會自動排進這一番。`);log(`${r} 保檯建議 ${ids.map(id=>id+'號').join('、')}，未派檯、未進第一番`)}}
 function undoFill(r){const x=S.rooms[r],g=G(x.lastAuto);if(g&&g.room==r){leave(g,'控台撤銷補人');g.tables=Math.max(0,g.tables-1);g.status='休息室';g.idleSince=now()}x.lastAuto=null;x.autoOff=true;log(`${r} 撤銷自動補人，此房自動補人暫停`);render()}
 function tick0(){const n=now();autoFill();privTick(n);for(const r in S.rooms){const x=S.rooms[r];if(!x.warned&&x.end-n<=C().renewMin*60000){x.warned=true;log(`⚠ ${r} 剩 ${C().renewMin} 分，請詢問續番`)}}
 S.autos=[];
@@ -614,7 +619,7 @@ function seedPhoto(){const T=(h,m,add)=>{const d=new Date();if(d.getHours()*60+d
  mk('207',2,{百威:0,金牌:2},['26'],[20,45],['37','32','26','99'],[],[],'');
  mk('208',2,{百威:2,金牌:0},['81'],[21,40],['81','30','60','01','63'],[],['81'],'');
  mk('205',3,{百威:2,金牌:0},['31'],[22,15],['31'],['19','76','85','62','70','93'],[],'人數為示範');}
-const tally=n=>n==null?'待補':'正'.repeat(Math.floor(n/5))+['','一','丅','下','止'][n%5];
+const tally=n=>tallyMark(n);
 function wbCellA(r){const x=S.rooms[r],n=now();const lab=`<span class=wl>${esc(r)}</span>`;
  if(!x)return`<div class=wc>${lab}<div class=wempty>${S.cleaning[r]?'清潔中':''}${(p=>p?'預備 '+esc(p.name):'')(prepFor(r))}</div></div>`;
  const b=x.beer||{},ids=[...new Set([...(x.bans||[[]]).flat(),...S.girls.filter(g=>g.room==r).map(g=>g.id)])].filter(id=>G(id)&&G(id).room==r),left=Math.ceil((x.end-n)/60000);

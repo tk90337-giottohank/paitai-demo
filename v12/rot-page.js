@@ -253,7 +253,7 @@
       localStorage.setItem(KEY,JSON.stringify(pack));
     }catch(e){}
   }
-  function tally(n){if(n==null)return '待補';return '正'.repeat(Math.floor(n/5))+['','一','丅','下','止'][n%5]}
+  function tally(n){return (typeof tallyMark==='function')?tallyMark(n):(n==null?'待補':'')}
   function wbCell(r){
     const x=S.rooms[r];
     const lab='<span class=wl>'+esc(r)+'</span>';

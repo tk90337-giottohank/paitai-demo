@@ -4,7 +4,7 @@
 (function(){
 const GR={on:false,day:null,pal:null};
 const nm=g=>String(g.name||'').replace(/^\s*\d+\s*號?\s*/,'')||g.id;
-const tally=n=>{n=+n||0;if(!n)return'';const t=['','一','丅','下','止'];return'正'.repeat(Math.floor(n/5))+t[n%5]};
+const tally=n=>(typeof tallyMark==='function'?tallyMark(n):'');
 const rocDate=d=>{const[Y,M,D]=d.split('-').map(Number);return`${Y-1911}年${M}月${D}日`};
 const canEdit=()=>lvl()>=2;
 // ---- 讓 rowsOf 帶入排檯表手動記號／手動結束 ----

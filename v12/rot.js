@@ -172,11 +172,11 @@
     Core.startStay(rec,room,inAt);
     rec.away=null;
     const bag=bagFor(branchOf(g),true);
-    const note=prev&&prev!==String(room)?('從 '+prev+' 進 '+room+'，已從 '+prev+' 白板拿掉號碼。'+(why||'')):(why||'');
+    const note=prev&&prev!==String(room)?('從 '+prev+' 進 '+room+'，'+prev+' 的號碼留著。'+(why||'')):(why||'');
     if(prev&&prev!==String(room)){
       Core.relocatePin(bag.pins,prev,room,g.id);
-      Core.dropCheck(rec,prev);
-      rememberLeft(rec,prev);
+      rec.checks=rec.checks||{};
+      rec.checks[prev]=true;
     }else Core.relocatePin(bag.pins,'',room,g.id);
     pushLog(rec,room,'start',null,'',note);
     pushStep(rec,{kind:'in',room:room,at:inAt});
@@ -225,10 +225,10 @@
     Core.startStay(rec,to,now());
     const bag=bagFor(branchOf(g),true);
     Core.relocatePin(bag.pins,from,to,id);
-    Core.dropCheck(rec,from);
-    rememberLeft(rec,from);
+    rec.checks=rec.checks||{};
+    if(from)rec.checks[from]=true;
     pushStep(rec,{kind:'in',room:to,at:now()});
-    pushLog(rec,to,'move',null,'',(from||'')+'→'+to+'，上一段 '+segMin+' 分記入累積，已從 '+(from||'')+' 白板拿掉號碼');
+    pushLog(rec,to,'move',null,'',(from||'')+'→'+to+'，上一段 '+segMin+' 分記入累積，'+from+' 的號碼留著');
     if(typeof pageClose==='function'&&document.getElementById('rotMoveMark'))pageClose();
     finish(id+'號 轉到 '+to+'，這間從現在重新計時（'+who()+'）。未改台數、未改帳單');
   }
