@@ -165,13 +165,20 @@
   }
   function start(g,room,inAt,why){
     const rec=girlRec(g,true);
+    const prevStay=rec.stay?String(rec.stay.room):'';
+    const prevAway=(!rec.stay&&rec.away&&rec.away.room)?String(rec.away.room):'';
+    const prev=prevStay||prevAway;
     if(rec.stay)Core.stopStay(rec,inAt);
     Core.startStay(rec,room,inAt);
     rec.away=null;
     const bag=bagFor(branchOf(g),true);
-    bag.pins[room]=bag.pins[room]||[];
-    if(!bag.pins[room].map(String).includes(String(g.id)))bag.pins[room].push(String(g.id));
-    pushLog(rec,room,'start',null,'',why||'');
+    const note=prev&&prev!==String(room)?('從 '+prev+' 進 '+room+'，已從 '+prev+' 白板拿掉號碼。'+(why||'')):(why||'');
+    if(prev&&prev!==String(room)){
+      Core.relocatePin(bag.pins,prev,room,g.id);
+      Core.dropCheck(rec,prev);
+      rememberLeft(rec,prev);
+    }else Core.relocatePin(bag.pins,'',room,g.id);
+    pushLog(rec,room,'start',null,'',note);
     finish(g.id+'號 進房計時 '+room+'（'+hm(inAt)+'，'+who()+'）只開始提醒，不改台數');
   }
   function stop(g,room,kind){
@@ -214,11 +221,19 @@
     rec.away=null;
     Core.startStay(rec,to,now());
     const bag=bagFor(branchOf(g),true);
-    bag.pins[to]=bag.pins[to]||[];
-    if(!bag.pins[to].map(String).includes(id))bag.pins[to].push(id);
-    pushLog(rec,to,'move',null,'',(from||'')+'→'+to+'，上一段 '+segMin+' 分記入累積');
+    Core.relocatePin(bag.pins,from,to,id);
+    Core.dropCheck(rec,from);
+    rememberLeft(rec,from);
+    pushLog(rec,to,'move',null,'',(from||'')+'→'+to+'，上一段 '+segMin+' 分記入累積，已從 '+(from||'')+' 白板拿掉號碼');
     if(typeof pageClose==='function'&&document.getElementById('rotMoveMark'))pageClose();
     finish(id+'號 轉到 '+to+'，這間從現在重新計時（'+who()+'）。未改台數、未改帳單');
+  }
+  function rememberLeft(rec,room){
+    if(!rec||!room)return;
+    rec.boardLeft=rec.boardLeft||[];
+    const k=String(room);
+    if(!rec.boardLeft.map(String).includes(k))rec.boardLeft.push(k);
+    if(rec.boardLeft.length>20)rec.boardLeft.splice(0,rec.boardLeft.length-20);
   }
   function pin(room,id){
     if(!guard('加上號碼'))return;
@@ -411,7 +426,14 @@
       if(!g)return;
       ids.push(String(g.id));
     };
-    (S.girls||[]).forEach(function(g){if(branchOf(g)===bid&&String(g.room)===String(r))add(g.id)});
+    (S.girls||[]).forEach(function(g){
+      if(branchOf(g)!==bid||String(g.room)!==String(r))return;
+      const rec=girlRec(g,false);
+      const stayRoom=rec&&rec.stay&&String(rec.stay.room);
+      const left=rec&&rec.boardLeft&&rec.boardLeft.map(String).includes(String(r));
+      if(stayRoom&&stayRoom!==String(r)&&left)return;
+      add(g.id);
+    });
     const bag=bagFor(bid,false);
     if(bag){
       (bag.pins[r]||[]).forEach(add);

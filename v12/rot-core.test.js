@@ -58,5 +58,35 @@ eq(C.effectiveCount(2,null),{n:2,manual:false},'自動');
 eq(C.effectiveCount(3,1),{n:1,manual:true},'手改');
 eq(C.effectiveCount(0,null),{n:1,manual:false},'至少1');
 
+const pins={A:['18','7'],D:['18'],B:['3']};
+C.relocatePin(pins,'A','B','18');
+eq(pins.A,['7'],'轉走後上一間不再留她，同格其他人還在');
+eq(pins.D,['18'],'其他包廂原本的號碼不動');
+eq(pins.B,['3','18'],'新的一間寫上她');
+C.relocatePin(pins,'B','C','18');
+eq(C.pinRoomsOf(pins,'18').sort(),['C','D'],'A到B再到C，只留最後一間與原本就有的D');
+eq(C.autoRooms(['201'],C.pinRoomsOf(pins,'18'),'C').sort(),['201','C','D'],'同時台數不含轉過的A、B，訂番房仍算');
+eq(C.autoRooms([],['C'],'C'),['C'],'只有轉台這一間時台數不增加');
+
+const hop={};
+C.relocatePin(hop,'','A','36');
+C.relocatePin(hop,'A','B','36');
+C.relocatePin(hop,'B','C','36');
+eq(C.pinRoomsOf(hop,'36'),['C'],'連續轉台 pins 只剩 C');
+eq(C.effectiveCount(C.autoRooms([],C.pinRoomsOf(hop,'36'),'C').length,null),{n:1,manual:false},'A到B再到C後同時台數仍是1');
+
+const rec2={accMs:0,accAdjMs:0};
+C.startStay(rec2,'A',0);
+eq(rec2.checks.A,true,'A有勾');
+C.stopStay(rec2,1000);
+C.dropCheck(rec2,'A');
+C.startStay(rec2,'B',1000);
+C.stopStay(rec2,2000);
+C.dropCheck(rec2,'B');
+C.startStay(rec2,'C',2000);
+eq(rec2.checks,{C:true},'連續轉台後勾只在C');
+eq(rec2.stay.room,'C','人在C計時');
+eq(rec2.accMs>0,true,'上一段仍留在累積，沒有刪紀錄');
+
 if(bad){console.error(bad+' failed / '+n);process.exit(1)}
 console.log('ok '+n+' checks');

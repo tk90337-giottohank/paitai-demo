@@ -95,5 +95,31 @@
     if(manualN!=null&&manualN!==''&&Math.round(Number(manualN))>=1)return {n:Math.round(Number(manualN)),manual:true};
     return {n:Math.max(1,Math.round(Number(autoN))||1),manual:false};
   }
-  return {DEF,normCfg,limitMin,roomElapsed,dueAt,remainMs,tone,totalAccMs,addRoomAdj,addAccAdj,addRemindAdj,stopStay,startStay,autoRooms,effectiveCount};
+  // 轉台：只從上一間拿掉這個號碼，寫進新的一間。其他包廂的號碼不動。
+  function relocatePin(pins,fromRoom,toRoom,id){
+    const bag=pins||{};
+    const gid=String(id);
+    if(fromRoom){
+      const k=String(fromRoom);
+      bag[k]=(bag[k]||[]).map(String).filter(function(x){return x!==gid});
+    }
+    if(toRoom){
+      const k=String(toRoom);
+      bag[k]=(bag[k]||[]).map(String);
+      if(!bag[k].includes(gid))bag[k].push(gid);
+    }
+    return bag;
+  }
+  function dropCheck(rec,room){
+    if(rec&&rec.checks&&room)delete rec.checks[String(room)];
+    return rec;
+  }
+  function pinRoomsOf(pins,id){
+    const gid=String(id),out=[];
+    Object.keys(pins||{}).forEach(function(r){
+      if((pins[r]||[]).map(String).includes(gid))out.push(String(r));
+    });
+    return out;
+  }
+  return {DEF,normCfg,limitMin,roomElapsed,dueAt,remainMs,tone,totalAccMs,addRoomAdj,addAccAdj,addRemindAdj,stopStay,startStay,autoRooms,effectiveCount,relocatePin,dropCheck,pinRoomsOf};
 });
