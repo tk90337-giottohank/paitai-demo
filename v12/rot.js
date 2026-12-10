@@ -88,24 +88,33 @@
     const accMin=Math.floor(Core.totalAccMs(rec||{},at)/60000);
     const hand=cnt.manual?'（手改）':'';
     const handVi=cnt.manual?' (sửa tay)':'';
+    const pack=(tone,rows,extra)=>{
+      return Object.assign({tone:tone,rows:rows,zh:rows.map(function(r){return r.zh}).join('・'),vi:rows.map(function(r){return r.vi}).join(' · ')},extra||{});
+    };
     if(!stay){
-      if(rec&&(rec.accMs||rec.accAdjMs)){
-        return {tone:'idle',zh:'未進房・累積 '+accMin+' 分・同時 '+cnt.n+' 台'+hand,vi:'Chưa vào phòng · tổng '+accMin+' phút · cùng '+cnt.n+' bàn'+handVi};
-      }
-      return {tone:'idle',zh:'未進房',vi:'Chưa vào phòng'};
+      const rows=[{zh:'未進房',vi:'Chưa vào phòng'}];
+      if(rec&&(rec.accMs||rec.accAdjMs))rows.push({zh:'累積 '+accMin+' 分・同時 '+cnt.n+' 台'+hand,vi:'Tổng '+accMin+' phút · cùng '+cnt.n+' bàn'+handVi});
+      return pack('idle',rows);
     }
     const on=remindOn(g,room);
     const lim=Core.limitMin(cfg(),cnt.n);
     const left=Core.remainMs(stay,at,lim);
     const tone=Core.tone(left,on);
-    const here=Math.floor(Core.roomElapsed(stay,at)/60000);
+    const elapsed=Core.roomElapsed(stay,at);
+    const watch=clockOf(elapsed);
     let tail,tailVi;
     if(!on){tail='不提醒';tailVi='Không nhắc'}
     else if(tone==='due'){tail='請轉台';tailVi='Mời chuyển bàn'}
     else {const m=Math.ceil(left/60000);tail='剩 '+m+' 分';tailVi='còn '+m+' phút'}
-    const zh='本間 '+here+' 分／累積 '+accMin+' 分・同時 '+cnt.n+' 台'+hand+'・'+tail;
-    const vi='Phòng này '+here+' phút / tổng '+accMin+' phút · cùng '+cnt.n+' bàn'+handVi+' · '+tailVi;
-    return {tone:tone,zh:zh,vi:vi,left:left,lim:lim};
+    return pack(tone,[
+      {watch:true,lab:'本間',time:watch,zh:'本間 '+watch,vi:'Phòng '+watch},
+      {zh:'累積 '+accMin+' 分・同時 '+cnt.n+' 台'+hand+'・'+tail,vi:'Tổng '+accMin+' phút · cùng '+cnt.n+' bàn'+handVi+' · '+tailVi}
+    ],{left:left,lim:lim,watch:watch});
+  }
+  function clockOf(ms){
+    const sec=Math.max(0,Math.floor((Number(ms)||0)/1000));
+    const m=Math.floor(sec/60), s=sec%60;
+    return (m<10?'0'+m:String(m))+':'+String(s).padStart(2,'0');
   }
   function pushLog(rec,room,kind,deltaMin,reason,note){
     rec.log=rec.log||[];
@@ -296,10 +305,13 @@
     const rot=priv?(remindOn(g,room)?'可轉':'不轉'):'';
     const nm=(typeof gNick==='function'?gNick(g):'');
     const refreshing=!!document.getElementById('rotAdjMark');
+    const sum=(v.rows||[{zh:v.zh,vi:v.vi}]).map(function(row){
+      return '<div style="margin-top:4px;font-size:17px;font-weight:800;line-height:1.25">'+esc(row.zh)+'<span style="display:block;font-size:12px;font-weight:500;opacity:1;line-height:1.2">'+esc(row.vi)+'</span></div>';
+    }).join('');
     const html='<div id=rotAdjMark class=rot-form>'
-      +'<p class="rot-now rot-'+v.tone+'"><b>'+esc(id)+'</b> '+esc(nm)+' · '+esc(room)+(rot?' · '+esc(rot):'')+'<span class=vi>'+esc(v.vi)+'</span><br>'+esc(v.zh)+'</p>'
+      +'<div class="rot-now rot-'+v.tone+'"><b style="font-size:18px">'+esc(id)+' '+esc(nm)+' · '+esc(room)+(rot?' · '+esc(rot):'')+'</b>'+sum+'</div>'
       +'<p class=hint>只改提醒計時。不改台數，也不改已存帳單。<span class=vi>Chỉ sửa giờ nhắc. Không đổi số bàn, không đổi hóa đơn đã lưu.</span></p>'
-      +(stay?'<p><label>進房時間<span class=vi>Giờ vào phòng</span><br><input id=rotIn type=time value="'+esc(hm(stay.inAt))+'" style="min-height:48px;font-size:20px"></label> <button type=button onclick="Rot.setEntry(\''+room+'\',\''+id+'\')">'+bi('改為這個時間','Đổi sang giờ này')+'</button></p>':'<p>還沒在這間計時。請先按號碼放上磁鐵。<span class=vi>Chưa tính giờ ở phòng này. Hãy bấm số để đặt nam châm.</span></p>')
+      +(stay?'<p><label>進房時間（24 小時制，例如 17:31）<span class=vi>Giờ vào phòng (24 giờ, ví dụ 17:31)</span><br><input id=rotIn type=text inputmode=numeric value="'+esc(hm(stay.inAt))+'" placeholder="17:31" autocomplete=off style="min-height:48px;font-size:22px;width:7em"></label> <button type=button onclick="Rot.setEntry(\''+room+'\',\''+id+'\')">'+bi('改為這個時間','Đổi sang giờ này')+'</button></p>':'<p>還沒在這間計時。請先按號碼放上磁鐵。<span class=vi>Chưa tính giờ ở phòng này. Hãy bấm số để đặt nam châm.</span></p>')
       +'<p><label>原因（選填）<span class=vi>Lý do (không bắt buộc)</span><br><input id=rotWhy maxlength=80 style="width:100%;min-height:44px;font-size:16px"></label></p>'
       +'<p><b>本間分鐘</b><span class=vi>Phút phòng này</span><br>'
       +'<button type=button onclick="Rot.applyDelta(\''+room+'\',\''+id+'\',\'room\',5)">+5</button> '
@@ -389,12 +401,15 @@
       const checked=!!(stay||(rec.checks&&rec.checks[r]));
       const v=viewOf(g,r,at);
       const priv=isPriv(g,r);
-      const flag=priv?(remindOn(g,r)?'<span class="rot-flag rot-can">可轉<span class=vi>Được chuyển</span></span>':'<span class="rot-flag rot-no">不轉<span class=vi>Không chuyển</span></span>'):'';
+      const canRot=priv&&remindOn(g,r);
+      const flag=priv?(canRot?'<span class="rot-flag rot-can">可轉</span>':'<span class="rot-flag rot-no">不轉</span>'):'';
       const idHtml=(checked?'<span class=rot-tick>✓</span>':'')+'<span class="rot-id'+(priv?' wpv':'')+'">'+esc(id)+'</span>'+(stay?'<i class=dot></i>':'')+flag;
-      const line=esc(v.zh)+'<span class=vi>'+esc(v.vi)+'</span>';
       const hit=edit?'<button type=button class=rot-hit onclick="Rot.tap(\''+aq(r)+'\',\''+aq(id)+'\')">'+idHtml+'</button>':'<div class=rot-hit>'+idHtml+'</div>';
-      const sub=edit?'<button type=button class=rot-line onclick="Rot.openAdj(\''+aq(r)+'\',\''+aq(id)+'\')">'+line+'</button>':'<div class=rot-line>'+line+'</div>';
-      const acts=edit?(stay?'<div class=rot-acts><button type=button onclick="Rot.out(\''+aq(r)+'\',\''+aq(id)+'\')">出房<span class=vi>Ra phòng</span></button><button type=button onclick="Rot.openMove(\''+aq(r)+'\',\''+aq(id)+'\')">轉到<span class=vi>Chuyển sang</span></button></div>':''):'';
+      const sub=(v.rows||[{zh:v.zh,vi:v.vi}]).map(function(row){
+        if(row.watch)return '<div class=rot-watch><span class=rot-watch-lab>'+esc(row.lab)+'</span><b class=rot-watch-time>'+esc(row.time)+'</b><span class=vi>'+esc(row.vi)+'</span></div>';
+        return '<div class=rot-row><span class=rot-zh>'+esc(row.zh)+'</span><span class=vi>'+esc(row.vi)+'</span></div>';
+      }).join('');
+      const acts=edit&&stay?'<div class=rot-acts><button type=button onclick="Rot.out(\''+aq(r)+'\',\''+aq(id)+'\')">出房<span class=vi>Ra phòng</span></button><button type=button onclick="Rot.openMove(\''+aq(r)+'\',\''+aq(id)+'\')">轉到<span class=vi>Chuyển</span></button><button type=button onclick="Rot.openAdj(\''+aq(r)+'\',\''+aq(id)+'\')">時間<span class=vi>Sửa giờ</span></button></div>':'';
       return '<div class="wn rot-item rot-'+v.tone+'">'+hit+sub+acts+'</div>';
     }).join('');
   }
@@ -402,9 +417,23 @@
     if(!canEdit())return '';
     return '<div class=rot-foot><button type=button class=rot-add onclick="Rot.openAdd(\''+aq(r)+'\')">＋號碼<span class=vi>Thêm số</span></button></div>';
   }
+  function replaceBalanced(html,openTag){
+    const at=html.indexOf(openTag);
+    if(at<0)return null;
+    let i=at+openTag.length, depth=1;
+    const re=/<div\b|<\/div>/g;
+    re.lastIndex=i;
+    let m;
+    while((m=re.exec(html))){
+      if(m[0]==='</div>')depth--; else depth++;
+      if(depth===0)return {start:at, end:m.index+m[0].length};
+    }
+    return null;
+  }
   function decorate(h,r){
     const inner=numsHTML(r);
-    if(/<div class=wnums>/.test(h))h=h.replace(/<div class=wnums>[\s\S]*?<\/div>/,'<div class=wnums>'+inner+'</div>');
+    const hit=replaceBalanced(h,'<div class=wnums>');
+    if(hit)h=h.slice(0,hit.start)+'<div class=wnums>'+inner+'</div>'+h.slice(hit.end);
     else h=h.replace(/<\/div>\s*$/,'<div class=wbody><div class=wnums>'+inner+'</div></div></div>');
     h=h.replace(/<\/div>\s*$/,footHTML(r)+'</div>');
     if(h.indexOf('data-room=')<0){
@@ -492,15 +521,24 @@
   function cfgBox(){
     const c=cfg();
     const can=canCfg();
-    return '<div id=rotCfgBox class=rot-cfg><b>轉台提醒（分）</b><span class=vi>Phút nhắc chuyển bàn</span>'
-      +'<p class=hint>同時幾台決定多久提醒。到點只顯示「請轉台」並響提示音，不會把人轉走。<span class=vi>Số bàn cùng lúc quyết định lúc nhắc. Đến giờ chỉ hiện «Mời chuyển bàn» và kêu, không tự chuyển người.</span></p>'
-      +'<div class=rot-mins>'
-      +'<div><b>'+c.m1+'</b><span>同時 1 台<span class=vi>1 bàn</span></span></div>'
-      +'<div><b>'+c.m2+'</b><span>同時 2 台<span class=vi>2 bàn</span></span></div>'
-      +'<div><b>'+c.m3+'</b><span>同時 3 台<span class=vi>3 bàn</span></span></div>'
-      +'<div><b>'+c.m4+'</b><span>4 台以上<span class=vi>Từ 4 bàn</span></span></div>'
+    const card=function(n,lab,vi){
+      return '<div style="background:#12315f;border-radius:10px;padding:10px 8px">'
+        +'<div style="font-size:32px;font-weight:800;color:#ffe566;line-height:1.05">'+n+' <span style="font-size:16px;font-weight:800;color:#ffffff">分鐘</span></div>'
+        +'<div style="margin-top:4px;font-size:16px;font-weight:800;color:#ffffff">'+lab+'</div>'
+        +'<div style="margin-top:1px;font-size:12px;font-weight:600;color:#d6e8ff">'+vi+'</div>'
+        +'</div>';
+    };
+    return '<div id=rotCfgBox style="background:#0d2244;color:#ffffff;border:2px solid #8eb6ff;border-radius:12px;padding:12px;margin:0 0 12px">'
+      +'<div style="font-size:18px;font-weight:800;color:#ffffff">轉台提醒</div>'
+      +'<div style="font-size:12px;color:#d6e8ff;margin-bottom:6px">Phút nhắc chuyển bàn</div>'
+      +'<p style="color:#ffffff;font-size:15px;line-height:1.4;margin:6px 0">每個數字是提醒的分鐘。到點只顯示「請轉台」，不會把人轉走。</p>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+      +card(c.m1,'同時 1 台','1 bàn · phút')
+      +card(c.m2,'同時 2 台','2 bàn · phút')
+      +card(c.m3,'同時 3 台','3 bàn · phút')
+      +card(c.m4,'4 台以上','Từ 4 bàn · phút')
       +'</div>'
-      +(can?'<p><button type=button onclick="Rot.openCfg()">修改提醒分鐘<span class=vi>Sửa phút nhắc</span></button></p>':'<p>店長以上可改。<span class=vi>Từ quản lý cửa hàng trở lên mới sửa được.</span></p>')
+      +(can?'<p style="margin:10px 0 0"><button type=button onclick="Rot.openCfg()" style="background:#2f6fed;color:#ffffff;min-height:44px;padding:8px 14px">修改提醒分鐘<span class=vi style="color:#d6e8ff">Sửa phút nhắc</span></button></p>':'<p style="color:#ffffff;margin:8px 0 0">店長以上可改。<span style="display:block;color:#d6e8ff;font-size:12px">Từ quản lý cửa hàng trở lên mới sửa được.</span></p>')
       +'</div>';
   }
   function injectCfg(){
@@ -563,43 +601,59 @@
   hookXfer();
   const css=document.createElement('style');
   css.textContent=`
-.wb5 .wbody{align-items:flex-start}
-.wb5 .wnums{display:flex;flex-direction:column;gap:8px;min-width:0;flex:1}
-.wb5 .wt{flex:0 0 auto}
+.wb5{max-width:100%;min-width:0}
+.wb5 .wc{max-width:100%;min-width:0;overflow:visible;box-sizing:border-box}
+.wb5 .wbody{align-items:flex-start;flex-wrap:wrap !important;min-width:0;max-width:100%}
+.wb5 .wnums{display:flex !important;flex-direction:column !important;grid-template-columns:none !important;gap:6px;min-width:0;flex:1 1 100% !important;width:100% !important;max-width:100%}
+.wb5 .wt{flex:1 1 auto;text-align:right}
 .wb5 .rot-id.wpv{text-decoration:underline !important;text-decoration-thickness:3px !important;text-underline-offset:4px !important}
-.wb5 .wn.rot-item{display:block;font-size:14px;line-height:1.3;text-align:left;border-radius:8px;padding:4px}
-.wb5 .rot-hit,.wb5 .rot-line,#board .wb5 .rot-hit,#board .wb5 .rot-line{background:transparent;color:#14327a;border:0;box-shadow:none;width:100%;text-align:left;padding:2px 0;min-height:0;font-weight:800}
-.wb5 .rot-hit,#board .wb5 .rot-hit{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px}
-.wb5 .rot-id{font-size:28px;font-weight:900;letter-spacing:.5px}
-.wb5 .rot-tick{font-size:22px;font-weight:900;margin-right:2px}
-.wb5 .rot-flag{display:inline-block;margin-left:4px;font-size:12px;font-weight:800;border-radius:4px;padding:0 4px;vertical-align:middle}
+.wb5 .wn.rot-item{display:flex !important;flex-direction:column !important;align-items:stretch !important;justify-content:flex-start !important;gap:2px;width:100% !important;max-width:100% !important;min-width:0 !important;font-size:16px;line-height:1.2;text-align:left;border-radius:8px;padding:4px 6px;box-sizing:border-box;writing-mode:horizontal-tb !important}
+.wb5 button.rot-hit,#board .wb5 button.rot-hit,.wb5 .rot-hit{display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;align-items:center !important;justify-content:flex-start !important;gap:6px;width:100% !important;max-width:100% !important;min-width:0 !important;min-height:32px !important;height:auto !important;padding:0 !important;background:transparent;color:#14327a;border:0;box-shadow:none;text-align:left !important;writing-mode:horizontal-tb !important;white-space:nowrap !important}
+.wb5 .rot-row{display:block;width:100%;min-width:0;line-height:1.15}
+.wb5 .rot-watch{display:flex !important;flex-direction:row !important;flex-wrap:wrap;align-items:baseline;gap:6px;width:100%;min-width:0}
+.wb5 .rot-watch-lab{font-size:15px;font-weight:800;line-height:1}
+.wb5 .rot-watch-time{font-size:28px;font-weight:900;letter-spacing:.5px;line-height:1;font-variant-numeric:tabular-nums}
+.wb5 .rot-watch .vi{flex-basis:100%;margin:0 !important;font-size:12px !important;line-height:1.1 !important;opacity:1 !important}
+.wb5 .rot-zh{display:block;width:100%;font-size:16px;font-weight:800;line-height:1.25;white-space:normal;word-break:normal;writing-mode:horizontal-tb}
+.wb5 .rot-row .vi{display:block !important;width:100%;margin:0 !important;font-size:12px !important;line-height:1.15 !important;font-weight:500;opacity:1 !important;white-space:normal;word-break:normal}
+.wb5 .rot-id{font-size:28px;font-weight:900;letter-spacing:.5px;line-height:1}
+.wb5 .rot-tick{font-size:22px;font-weight:900}
+.wb5 .rot-flag{display:inline-flex !important;flex-direction:column !important;align-items:center !important;flex:0 0 auto;margin-left:4px;font-size:13px;font-weight:800;border-radius:6px;padding:2px 6px;line-height:1.2;white-space:nowrap}
 .wb5 .rot-can{color:#14327a;border:2px solid #14327a;background:#e7f0ff}
-.wb5 .rot-no{color:#666;border:2px solid #aaa;background:#eee}
-.wb5 .rot-line{font-size:13px;font-weight:700;white-space:normal}
+.wb5 .rot-no{color:#333;border:2px solid #888;background:#f3f3f3}
 .wb5 .rot-soon{background:#ffe56a;color:#3d2e00}
-.wb5 .rot-soon .rot-hit,.wb5 .rot-soon .rot-line,#board .wb5 .rot-soon .rot-hit,#board .wb5 .rot-soon .rot-line{background:#ffe56a;color:#3d2e00}
+.wb5 .rot-soon .rot-hit,.wb5 .rot-soon .rot-id,.wb5 .rot-soon .rot-tick,.wb5 .rot-soon .rot-zh,.wb5 .rot-soon .rot-row .vi,.wb5 .rot-soon .rot-watch-lab,.wb5 .rot-soon .rot-watch-time,.wb5 .rot-soon .rot-watch .vi{color:#3d2e00 !important;background:transparent}
 .wb5 .rot-due{background:#c62828;color:#fff}
-.wb5 .rot-due .rot-hit,.wb5 .rot-due .rot-line,#board .wb5 .rot-due .rot-hit,#board .wb5 .rot-due .rot-line{background:#c62828;color:#fff}
+.wb5 .rot-due .rot-hit,.wb5 .rot-due .rot-id,.wb5 .rot-due .rot-tick,.wb5 .rot-due .rot-zh,.wb5 .rot-due .rot-row .vi,.wb5 .rot-due .rot-watch-lab,.wb5 .rot-due .rot-watch-time,.wb5 .rot-due .rot-watch .vi{color:#fff !important;background:transparent}
 .wb5 .rot-due .rot-can{background:#fff;color:#14327a}
-.wb5 .rot-acts{display:flex;gap:6px;margin-top:4px}
-.wb5 .rot-acts button,#board .wb5 .rot-acts button{flex:1;min-height:44px;background:#14327a;color:#fff;font-size:15px}
-.wb5 .rot-foot{margin-top:6px}
-.wb5 .rot-add,#board .wb5 .rot-add{min-height:44px;background:#fff;color:#14327a;border:2px solid #14327a}
+.wb5 .rot-acts{display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;align-items:stretch !important;gap:6px;width:100% !important;margin-top:4px}
+.wb5 .rot-acts button,#board .wb5 .rot-acts button{flex:1 1 0 !important;min-width:0 !important;width:auto !important;min-height:40px !important;height:auto !important;padding:4px 2px !important;display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;background:#14327a;color:#fff !important;font-size:16px !important;line-height:1.05 !important;white-space:nowrap !important;writing-mode:horizontal-tb !important;overflow:hidden}
+.wb5 .rot-acts button .vi{display:block !important;margin:0 !important;font-size:11px !important;line-height:1.1 !important;font-weight:500;color:#dce8ff !important;opacity:1 !important;white-space:nowrap !important}
+.wb5 .rot-foot{margin-top:8px}
+.wb5 .rot-add,#board .wb5 .rot-add{min-height:44px;min-width:96px;background:#fff;color:#14327a;border:2px solid #14327a}
+@media (max-width:640px){
+  .wb5,#board .wb5{grid-template-columns:minmax(0,1fr) !important}
+  #board .wc{min-height:0}
+}
 .g.rot-soon{background:#f0c84a;color:#2b2100}
 .g.rot-due{background:#b42323;color:#fff}
 .rot-mini{font-size:13px;font-weight:700;line-height:1.35;margin-top:2px}
-.rot-cfg{background:#243044;border:1px solid #6a8fd8;border-radius:12px;padding:12px;margin:0 0 12px}
+.rot-cfg{background:#1a2744;border:1px solid #8eb0e8;border-radius:12px;padding:12px;margin:0 0 12px;color:#f5f8ff !important}
+.rot-cfg p,.rot-cfg b,.rot-cfg span,.rot-cfg .vi,.rot-cfg .hint{color:#f5f8ff !important}
 .rot-mins{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
-.rot-mins div{background:#1b2433;border-radius:10px;padding:8px}
-.rot-mins b{display:block;font-size:28px}
+.rot-mins div{background:#2c4578;border-radius:10px;padding:8px;color:#fff !important}
+.rot-mins b{display:block;font-size:32px;color:#fff !important;font-weight:800}
+.rot-mins span,.rot-mins .vi{color:#eef3ff !important}
 .rot-form button{min-height:48px;margin:4px 4px 4px 0}
 .rot-rooms,.rot-picks{display:flex;flex-wrap:wrap;gap:8px}
 .rot-rooms button,.rot-picks button{min-width:76px;min-height:52px;font-size:18px}
 .rot-log{padding-left:1.2em;font-size:14px}
-.rot-now{padding:10px;border-radius:10px;background:#243044}
-.rot-now.rot-soon{background:#ffe56a;color:#3d2e00}
-.rot-now.rot-due{background:#c62828;color:#fff}
-.rot-form .hint,.rot-cfg .hint{color:#9ab;font-size:13px}
+.rot-now{padding:12px;border-radius:10px;background:#1a2744;color:#f5f8ff !important}
+.rot-now,.rot-now b,.rot-now span,.rot-now .vi{color:#f5f8ff !important}
+.rot-now.rot-soon,.rot-now.rot-soon b,.rot-now.rot-soon span,.rot-now.rot-soon .vi{background:#ffe56a;color:#3d2e00 !important}
+.rot-now.rot-due,.rot-now.rot-due b,.rot-now.rot-due span,.rot-now.rot-due .vi{background:#c62828;color:#fff !important}
+.rot-form .hint{color:#245;font-size:13px}
+.rot-cfg .hint{color:#d5e4ff !important;font-size:13px}
 `;
   document.head.appendChild(css);
   window.Rot={tap:tap,out:out,move:move,pin:pin,erase:erase,openAdj:openAdj,openMove:openMove,openAdd:openAdd,openRoom:openRoom,openCfg:openCfg,saveCfg:saveCfg,applyDelta:applyDelta,setEntry:setEntry,setTables:setTables,setTablesInput:setTablesInput,view:viewOf,count:countOf};
