@@ -91,6 +91,17 @@
     const pack=(tone,rows,extra)=>{
       return Object.assign({tone:tone,rows:rows,zh:rows.map(function(r){return r.zh}).join('・'),vi:rows.map(function(r){return r.vi}).join(' · ')},extra||{});
     };
+    const away=rec&&rec.away&&String(rec.away.room)===String(room)&&!(rec.stay)?rec.away:null;
+    if(away&&away.outAt){
+      const gone=Math.max(0,at-away.outAt);
+      const ring=ringState(gone,AWAY_LAP_MS,true);
+      const ck=clockOf(gone);
+      const lapZh=ring.lap>1?' 第'+ring.lap+'圈':'';
+      const lapVi=ring.lap>1?' · vòng '+ring.lap:'';
+      return pack('away',[
+        {watch:true,away:true,lab:'離房',time:ck,zh:'離房 '+ck+lapZh,vi:'Rời '+ck+lapVi,lap:ring.lap,p:ring.p}
+      ],{away:true,lap:ring.lap,p:ring.p,watch:ck});
+    }
     if(!stay){
       const rows=[{zh:'未進房',vi:'Chưa vào phòng'}];
       if(rec&&(rec.accMs||rec.accAdjMs))rows.push({zh:'累積 '+accMin+' 分・同時 '+cnt.n+' 台'+hand,vi:'Tổng '+accMin+' phút · cùng '+cnt.n+' bàn'+handVi});
@@ -106,15 +117,35 @@
     if(!on){tail='不提醒';tailVi='Không nhắc'}
     else if(tone==='due'){tail='請轉台';tailVi='Mời chuyển bàn'}
     else {const m=Math.ceil(left/60000);tail='剩 '+m+' 分';tailVi='còn '+m+' phút'}
+    const ring=ringState(elapsed,lim*60000,false);
     return pack(tone,[
-      {watch:true,lab:'本間',time:watch,zh:'本間 '+watch,vi:'Phòng '+watch},
+      {watch:true,lab:'本間',time:watch,zh:'本間 '+watch,vi:'Phòng '+watch,p:ring.p},
       {zh:'累積 '+accMin+' 分・同時 '+cnt.n+' 台'+hand+'・'+tail,vi:'Tổng '+accMin+' phút · cùng '+cnt.n+' bàn'+handVi+' · '+tailVi}
-    ],{left:left,lim:lim,watch:watch});
+    ],{left:left,lim:lim,watch:watch,p:ring.p});
   }
   function clockOf(ms){
     const sec=Math.max(0,Math.floor((Number(ms)||0)/1000));
     const m=Math.floor(sec/60), s=sec%60;
     return (m<10?'0'+m:String(m))+':'+String(s).padStart(2,'0');
+  }
+  const AWAY_LAP_MS=10*60000;
+  const RING_C=2*Math.PI*15;
+  function ringState(elapsed,lapMs,multi){
+    const ms=Math.max(0,Number(elapsed)||0);
+    const lapLen=Math.max(1000,Number(lapMs)||AWAY_LAP_MS);
+    if(!multi){
+      const p=Math.max(0,Math.min(1,ms/lapLen));
+      return {lap:1,p:p,full:p>=1};
+    }
+    const lap=Math.floor(ms/lapLen)+1;
+    const p=(ms%lapLen)/lapLen;
+    return {lap:lap,p:p,full:false};
+  }
+  function ringHTML(num,priv,st,kind){
+    const p=Math.max(0,Math.min(1,st&&st.p||0));
+    const off=(RING_C*(1-p)).toFixed(2);
+    const k=kind==='away2'?'rot-ring-away2':kind==='away'?'rot-ring-away':'rot-ring-in';
+    return '<span class="rot-ring '+k+'" style="--ring:'+off+'"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="rr-bg" cx="18" cy="18" r="15"></circle><circle class="rr-fg" cx="18" cy="18" r="15" stroke-dasharray="'+RING_C.toFixed(2)+'" stroke-dashoffset="'+off+'"></circle></svg><span class="rot-id'+(priv?' wpv':'')+'">'+esc(num)+'</span></span>';
   }
   function pushLog(rec,room,kind,deltaMin,reason,note){
     rec.log=rec.log||[];
@@ -136,6 +167,7 @@
     const rec=girlRec(g,true);
     if(rec.stay)Core.stopStay(rec,inAt);
     Core.startStay(rec,room,inAt);
+    rec.away=null;
     const bag=bagFor(branchOf(g),true);
     bag.pins[room]=bag.pins[room]||[];
     if(!bag.pins[room].map(String).includes(String(g.id)))bag.pins[room].push(String(g.id));
@@ -146,6 +178,7 @@
     const rec=girlRec(g,true);
     if(!rec.stay||String(rec.stay.room)!==String(room))return false;
     const seg=Core.stopStay(rec,now());
+    rec.away={room:String(room),outAt:now()};
     const min=Math.floor(seg/60000);
     pushLog(rec,room,kind||'out',min,'','本段 '+min+' 分記入累積');
     finish(g.id+'號 出房 '+room+'，本段 '+min+' 分已記入累積（'+who()+'）。未改台數、未改帳單');
@@ -178,6 +211,7 @@
     const rec=girlRec(g,true);
     let segMin=0;
     if(rec.stay)segMin=Math.floor(Core.stopStay(rec,now())/60000);
+    rec.away=null;
     Core.startStay(rec,to,now());
     const bag=bagFor(branchOf(g),true);
     bag.pins[to]=bag.pins[to]||[];
@@ -403,10 +437,12 @@
       const priv=isPriv(g,r);
       const canRot=priv&&remindOn(g,r);
       const flag=priv?(canRot?'<span class="rot-flag rot-can">可轉</span>':'<span class="rot-flag rot-no">不轉</span>'):'';
-      const idHtml=(checked?'<span class=rot-tick>✓</span>':'')+'<span class="rot-id'+(priv?' wpv':'')+'">'+esc(id)+'</span>'+(stay?'<i class=dot></i>':'')+flag;
+      const kind=v.away?(v.lap>1?'away2':'away'):'in';
+      const num=v.away||stay?ringHTML(id,priv,{p:v.p||0},kind):'<span class="rot-id'+(priv?' wpv':'')+'">'+esc(id)+'</span>';
+      const idHtml=(checked?'<span class=rot-tick>✓</span>':'')+num+(stay?'<i class=dot></i>':'')+flag;
       const hit=edit?'<button type=button class=rot-hit onclick="Rot.tap(\''+aq(r)+'\',\''+aq(id)+'\')">'+idHtml+'</button>':'<div class=rot-hit>'+idHtml+'</div>';
       const sub=(v.rows||[{zh:v.zh,vi:v.vi}]).map(function(row){
-        if(row.watch)return '<div class=rot-watch><span class=rot-watch-lab>'+esc(row.lab)+'</span><b class=rot-watch-time>'+esc(row.time)+'</b><span class=vi>'+esc(row.vi)+'</span></div>';
+        if(row.watch)return '<div class=rot-watch><span class=rot-watch-lab>'+esc(row.lab)+'</span><b class=rot-watch-time>'+esc(row.time)+'</b>'+(row.lap>1?'<span class=rot-laps>第'+row.lap+'圈</span>':'')+'<span class=vi>'+esc(row.vi)+'</span></div>';
         return '<div class=rot-row><span class=rot-zh>'+esc(row.zh)+'</span><span class=vi>'+esc(row.vi)+'</span></div>';
       }).join('');
       const acts=edit&&stay?'<div class=rot-acts><button type=button onclick="Rot.out(\''+aq(r)+'\',\''+aq(id)+'\')">出房<span class=vi>Ra phòng</span></button><button type=button onclick="Rot.openMove(\''+aq(r)+'\',\''+aq(id)+'\')">轉到<span class=vi>Chuyển</span></button><button type=button onclick="Rot.openAdj(\''+aq(r)+'\',\''+aq(id)+'\')">時間<span class=vi>Sửa giờ</span></button></div>':'';
@@ -614,9 +650,19 @@
 .wb5 .rot-watch-lab{font-size:15px;font-weight:800;line-height:1}
 .wb5 .rot-watch-time{font-size:28px;font-weight:900;letter-spacing:.5px;line-height:1;font-variant-numeric:tabular-nums}
 .wb5 .rot-watch .vi{flex-basis:100%;margin:0 !important;font-size:12px !important;line-height:1.1 !important;opacity:1 !important}
+.wb5 .rot-laps{font-size:12px;font-weight:800;color:#e07a12;white-space:nowrap}
 .wb5 .rot-zh{display:block;width:100%;font-size:16px;font-weight:800;line-height:1.25;white-space:normal;word-break:normal;writing-mode:horizontal-tb}
 .wb5 .rot-row .vi{display:block !important;width:100%;margin:0 !important;font-size:12px !important;line-height:1.15 !important;font-weight:500;opacity:1 !important;white-space:normal;word-break:normal}
-.wb5 .rot-id{font-size:28px;font-weight:900;letter-spacing:.5px;line-height:1}
+.wb5 .rot-id{font-size:22px;font-weight:900;letter-spacing:.5px;line-height:1}
+.wb5 .rot-ring{position:relative;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+.wb5 .rot-ring svg{position:absolute;inset:0;width:44px;height:44px;transform:rotate(-90deg)}
+.wb5 .rr-bg{fill:none;stroke:#d5dbe3;stroke-width:3}
+.wb5 .rr-fg{fill:none;stroke:#1d4ed8;stroke-width:3.5;stroke-linecap:round}
+.wb5 .rot-ring-away .rr-fg{stroke:#0e8f78}
+.wb5 .rot-ring-away2 .rr-fg{stroke:#e07a12}
+.wb5 .rot-ring .rot-id{position:relative;font-size:15px}
+.wb5 .rot-away{background:#f3fbf8;color:#0b3d34}
+.wb5 .rot-away .rot-zh,.wb5 .rot-away .rot-watch-lab,.wb5 .rot-away .rot-watch-time,.wb5 .rot-away .vi{color:#0b3d34 !important}
 .wb5 .rot-tick{font-size:22px;font-weight:900}
 .wb5 .rot-flag{display:inline-flex !important;flex-direction:column !important;align-items:center !important;flex:0 0 auto;margin-left:4px;font-size:13px;font-weight:800;border-radius:6px;padding:2px 6px;line-height:1.2;white-space:nowrap}
 .wb5 .rot-can{color:#14327a;border:2px solid #14327a;background:#e7f0ff}
@@ -626,6 +672,10 @@
 .wb5 .rot-due{background:#c62828;color:#fff}
 .wb5 .rot-due .rot-hit,.wb5 .rot-due .rot-id,.wb5 .rot-due .rot-tick,.wb5 .rot-due .rot-zh,.wb5 .rot-due .rot-row .vi,.wb5 .rot-due .rot-watch-lab,.wb5 .rot-due .rot-watch-time,.wb5 .rot-due .rot-watch .vi{color:#fff !important;background:transparent}
 .wb5 .rot-due .rot-can{background:#fff;color:#14327a}
+.wb5 .rot-due .rr-fg{stroke:#ffe566}
+.wb5 .rot-due .rr-bg{stroke:rgba(255,255,255,.35)}
+.wb5 .rot-soon .rr-fg{stroke:#b45309}
+.wb5 .rot-soon .rr-bg{stroke:rgba(61,46,0,.25)}
 .wb5 .rot-acts{display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;align-items:stretch !important;gap:6px;width:100% !important;margin-top:4px}
 .wb5 .rot-acts button,#board .wb5 .rot-acts button{flex:1 1 0 !important;min-width:0 !important;width:auto !important;min-height:40px !important;height:auto !important;padding:4px 2px !important;display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;background:#14327a;color:#fff !important;font-size:16px !important;line-height:1.05 !important;white-space:nowrap !important;writing-mode:horizontal-tb !important;overflow:hidden}
 .wb5 .rot-acts button .vi{display:block !important;margin:0 !important;font-size:11px !important;line-height:1.1 !important;font-weight:500;color:#dce8ff !important;opacity:1 !important;white-space:nowrap !important}
