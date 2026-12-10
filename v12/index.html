@@ -129,7 +129,7 @@ dialog input[type=text]{width:100%;box-sizing:border-box}#sugg{width:100%}#guest
 .branchbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px;margin:4px 0 0}
 .branchbar .blab{color:#9ab}.branchbar select{min-height:40px;font-size:15px;padding:4px 8px;border-radius:8px}
 </style>
-<link rel="stylesheet" href="theme.css?v=12.37"></head><body>
+<link rel="stylesheet" href="theme.css?v=12.38"></head><body>
 <header class="appbar">
 <div class="appbar-top">
  <h1 id="store"></h1>
@@ -380,7 +380,8 @@ function autoFill(){if(C().autoFill!='開')return;for(const r in S.rooms){const 
 function undoFill(r){const x=S.rooms[r],g=G(x.lastAuto);if(g&&g.room==r){leave(g,'控台撤銷補人');g.tables=Math.max(0,g.tables-1);g.status='休息室';g.idleSince=now()}x.lastAuto=null;x.autoOff=true;log(`${r} 撤銷自動補人，此房自動補人暫停`);render()}
 function tick0(){const n=now();autoFill();privTick(n);for(const r in S.rooms){const x=S.rooms[r];if(!x.warned&&x.end-n<=C().renewMin*60000){x.warned=true;log(`⚠ ${r} 剩 ${C().renewMin} 分，請詢問續番`)}}
 S.autos=[];
-S.girls.forEach(g=>{if(g.status=='在檯'&&!g.priv&&!g.warned&&g.until<=n){g.warned=true;log(`⚠ ${g.name} 在 ${g.room} 已到時間，請轉檯`)}if(g.status=='休息'&&g.until<=n){g.status='休息室';g.idleSince=n;log(g.name+' 休息結束，回休息室')}});save();render()}
+// v12.38 轉台提醒改看本間計時（Rot）。這裡仍把 g.warned 設上，避免舊的 tableMin 倒數再喊一次；休息結束照舊。tableMin 設定保留給其他功能。
+S.girls.forEach(g=>{if(g.status=='在檯'&&!g.priv&&!g.warned&&g.until<=n){g.warned=true}if(g.status=='休息'&&g.until<=n){g.status='休息室';g.idleSince=n;log(g.name+' 休息結束，回休息室')}});save();render()}
 function roomCard(r,n){
   const x=S.rooms[r],gs=S.girls.filter(g=>g.room==r),reset=typeof resetRoomBtn==='function'?resetRoomBtn(r):'';
   if(!x)return`<div class="room avail${S.cleaning&&S.cleaning[r]?' clean':''}"><i class=room-strip></i><div class=room-body><div class=room-head><h3 class=room-no>${r}</h3></div>${emptyCard(r)}${reset}</div></div>`;
@@ -391,7 +392,7 @@ function roomCard(r,n){
   const mins=Math.ceil(Math.abs(left)/60000);
   const timer=ov?('超時 '+mins+' 分'):(mins+' 分');
   const bt=x.bao?`<div class="g ${short?'alert':''}">保檯 ${x.bao.n}保${x.bao.m}：已送 ${x.sent||0}/${x.bao.n}・在房 ${gs.length}/${x.bao.m}${short?' ⚠不足':''}</div>`:'';
-  const girls=gs.map(g=>`<div class="g ${g.src} ${!g.priv&&g.until<=n?'alert':''}">${g.src=='red'?'<span class=pen style=background:#c33>紅筆</span>':g.src=='blue'?'<span class=pen style=background:#36c>藍筆</span>':''}${g.name} ${locTag(g)} ${g.priv?`<b class=priv-tag>私檯</b> ${mmss(C().privBlockMin*60000-(n-g.priv.start)%(C().privBlockMin*60000))} ${C().privLegacy=='是'?'$'+privCharge(g.priv):C().privTai+'台'}${g.priv.visiting?' 訪客中':''}`:mmss(g.until-n)}</div>`).join('');
+  const girls=gs.map(g=>{const bits=(typeof rotGirlBits==='function')?rotGirlBits(g,r,n):null;const cls=bits?bits.cls:(!g.priv&&g.until<=n?'alert':'');const body=g.priv?`<b class=priv-tag>私檯</b> ${mmss(C().privBlockMin*60000-(n-g.priv.start)%(C().privBlockMin*60000))} ${C().privLegacy=='是'?'$'+privCharge(g.priv):C().privTai+'台'}${g.priv.visiting?' 訪客中':''}`:(bits?'':mmss(g.until-n));return `<div class="g ${g.src} ${cls}">${g.src=='red'?'<span class=pen style=background:#c33>紅筆</span>':g.src=='blue'?'<span class=pen style=background:#36c>藍筆</span>':''}${g.name} ${locTag(g)} ${body}${bits?bits.text:''}</div>`}).join('');
   return`<div class="room busy ${st}${hasPriv?' priv':''}"><i class=room-strip></i><div class=room-body>
     <div class=room-head><h3 class=room-no>${r}${x.carryDay?`<span class=carry>昨日未結束</span>`:''}${soon?`<span class=room-flag>續番</span>`:''}</h3><div class="room-timer ${st}">${timer}</div></div>
     <div class=room-meta>${x.guests??'待補'} 人 · 第 ${x.sessions} 節 · 小姐 ${gs.length} · ${timeInfo(x)}</div>
@@ -967,7 +968,7 @@ function bill0(x){const items=[],pk=pkgPrice(x.guests||1),bans=x.bans||[[]],nPk=
   pv.forEach(id=>items.push([`${P}私檯 ${id}號 × ${C().privTai} 台 × ${tp}`,C().privTai*tp]))});
  return{items,total:items.reduce((a,i)=>a+i[1],0)}}
 // ---- 清空營業資料 ----
-function clearOps(){Object.assign(S,{rooms:{},sheetLog:[],taiLog:[],att:{},orderBonus:[],revenue:[],voidedRevenue:[],queue:[],calls:[],reqs:[],redLog:[],blueLog:[],autos:[],cleaning:{},girlAdj:{},staffAdj:{},finds:[],visitLog:[],decisions:[],waiting:0,boardNote:'',log:[],checkin:{},clockOut:{},clockOutMeta:{},impAudit:[],impSnap:null,hist:{},staffPay:{},dayExt:{},girlCancelReq:[],carryTodos:{version:1,items:[]},roomResetLog:[],dayRoll:null,carryover:null,notices:[],dirty:{}});
+function clearOps(){Object.assign(S,{rooms:{},sheetLog:[],taiLog:[],att:{},orderBonus:[],revenue:[],voidedRevenue:[],queue:[],calls:[],reqs:[],redLog:[],blueLog:[],autos:[],cleaning:{},girlAdj:{},staffAdj:{},finds:[],visitLog:[],decisions:[],waiting:0,boardNote:'',log:[],checkin:{},clockOut:{},clockOutMeta:{},impAudit:[],impSnap:null,hist:{},staffPay:{},dayExt:{},girlCancelReq:[],carryTodos:{version:1,items:[]},roomResetLog:[],dayRoll:null,carryover:null,notices:[],dirty:{},rot:null});
  S.cb=S.cb||{};S.cb.cards=[];S.cb.log=[];S.cb.dis={};S.cb.seen={};if(!(S.staff&&S.staff.length))S.sched=S.sched||{};S.imp1026=1;
  S.wineStore=[];S.wsLog=[];S.ledger=S.ledger||[];S.ledger=[];
  girlsHere().forEach(g=>Object.assign(g,{on:false,leave:false,status:'休息室',room:null,start:0,until:0,src:'',priv:null,visit:null,holds:[],tables:0,inRoom:undefined,loc:null,outSince:0,clockAt:null,offAt:null,idleSince:0,visits:0,picked:0,gov:null,warned:false}));S.openDay=bizDay(now())}
@@ -1307,4 +1308,4 @@ ${sug.ranked.length?`<ol class=slrank>${sug.ranked.map((r,i)=>`<li style="${sug.
 function sheetLearnRebuild(){const days=new Set((S.sheetLog||[]).filter(e=>e&&e.imp&&e.day).map(e=>e.day));Object.values(S.rooms||{}).forEach(x=>{if(x&&x.imp&&x.start&&typeof bizDay==='function')days.add(bizDay(x.start))});if(!days.size)days.add(S.openDay||bizDay(now()));[...days].forEach(d=>sheetLearnIngest(d));const lab=[...days].sort().join('、');log('自動排台學習：已納入 '+lab);save();toast('已重建學習資料（'+lab+'）');openSheetLearn()}
 
 document.getElementById('op').value=S.op||'';render();setInterval(tick,1000);
-</script><script src="pages.js?v=12.37"></script><script src="checkin-places.js?v=12.37"></script><script src="girl-bind.js?v=12.37"></script><script src="sheet-photo-log.js?v=12.37"></script><script src="payout.js?v=12.37"></script><script src="cadre-pay.js?v=12.37"></script><script src="grid.js?v=12.37"></script><script src="transfer.js?v=12.37"></script><script src="dayroll.js?v=12.37"></script><script src="nav.js?v=12.37"></script><script src="att.js?v=12.37"></script><script src="import-sheet.js?v=12.37"></script><script src="i18n-data.js?v=12.37"></script><script src="i18n.js?v=12.37"></script><script src="theme.js?v=12.37"></script><script type=module src="cloud.js?v=12.37"></script></body></html>
+</script><script src="pages.js?v=12.38"></script><script src="checkin-places.js?v=12.38"></script><script src="girl-bind.js?v=12.38"></script><script src="sheet-photo-log.js?v=12.38"></script><script src="payout.js?v=12.38"></script><script src="cadre-pay.js?v=12.38"></script><script src="grid.js?v=12.38"></script><script src="transfer.js?v=12.38"></script><script src="rot-core.js?v=12.38"></script><script src="rot.js?v=12.38"></script><script src="dayroll.js?v=12.38"></script><script src="nav.js?v=12.38"></script><script src="att.js?v=12.38"></script><script src="import-sheet.js?v=12.38"></script><script src="i18n-data.js?v=12.38"></script><script src="i18n.js?v=12.38"></script><script src="theme.js?v=12.38"></script><script type=module src="cloud.js?v=12.38"></script></body></html>
