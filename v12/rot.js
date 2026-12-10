@@ -365,8 +365,8 @@
       +[1,2,3,4,5].map(function(n){return '<button type=button onclick="Rot.setTables(\''+room+'\',\''+id+'\','+n+')">'+n+'</button>'}).join(' ')
       +' <input id=rotN type=number min=1 max=12 value="'+(cnt.manual?cnt.n:'')+'" style="width:4em;min-height:48px;font-size:20px"> '
       +'<button type=button onclick="Rot.setTablesInput(\''+room+'\',\''+id+'\')">'+bi('手改','Sửa tay')+'</button></p>'
-      +'<p><button type=button onclick="Rot.out(\''+room+'\',\''+id+'\')">'+bi('出房','Ra phòng')+'</button> '
-      +'<button type=button onclick="Rot.openMove(\''+room+'\',\''+id+'\')">'+bi('轉到','Chuyển sang')+'</button> '
+      +'<p><button type=button onclick="Rot.out(\''+room+'\',\''+id+'\')">'+bi('原包廂','Phòng gốc')+'</button> '
+      +'<button type=button onclick="Rot.openMove(\''+room+'\',\''+id+'\')">'+bi('轉台','Chuyển bàn')+'</button> '
       +'<button type=button class=s onclick="Rot.erase(\''+room+'\',\''+id+'\')">'+bi('清掉勾與磁鐵','Xóa dấu và nam châm')+'</button></p>'
       +(window.Xfer?'<p><button type=button class=s onclick="Xfer.adj(\''+room+'\')">'+bi('包廂節時間（原本的時間調整）','Giờ tiết phòng (chỉnh giờ cũ)')+'</button></p>':'')
       +histHtml(rec)
@@ -445,7 +445,7 @@
         if(row.watch)return '<div class=rot-watch><span class=rot-watch-lab>'+esc(row.lab)+'</span><b class=rot-watch-time>'+esc(row.time)+'</b>'+(row.lap>1?'<span class=rot-laps>第'+row.lap+'圈</span>':'')+'<span class=vi>'+esc(row.vi)+'</span></div>';
         return '<div class=rot-row><span class=rot-zh>'+esc(row.zh)+'</span><span class=vi>'+esc(row.vi)+'</span></div>';
       }).join('');
-      const acts=edit&&stay?'<div class=rot-acts><button type=button onclick="Rot.out(\''+aq(r)+'\',\''+aq(id)+'\')">出房<span class=vi>Ra phòng</span></button><button type=button onclick="Rot.openMove(\''+aq(r)+'\',\''+aq(id)+'\')">轉到<span class=vi>Chuyển</span></button><button type=button onclick="Rot.openAdj(\''+aq(r)+'\',\''+aq(id)+'\')">時間<span class=vi>Sửa giờ</span></button></div>':'';
+      const acts=edit&&stay?'<div class=rot-acts><button type=button onclick="Rot.out(\''+aq(r)+'\',\''+aq(id)+'\')">原包廂<span class=vi>Phòng gốc</span></button><button type=button onclick="Rot.openMove(\''+aq(r)+'\',\''+aq(id)+'\')">轉台<span class=vi>Chuyển bàn</span></button><button type=button class=rot-gear aria-label="更動時間" onclick="Rot.openAdj(\''+aq(r)+'\',\''+aq(id)+'\')"><span aria-hidden="true">⚙️</span></button></div>':'';
       return '<div class="wn rot-item rot-'+v.tone+'">'+hit+sub+acts+'</div>';
     }).join('');
   }
@@ -678,7 +678,8 @@
 .wb5 .rot-soon .rr-bg{stroke:rgba(61,46,0,.25)}
 .wb5 .rot-acts{display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;align-items:stretch !important;gap:6px;width:100% !important;margin-top:4px}
 .wb5 .rot-acts button,#board .wb5 .rot-acts button{flex:1 1 0 !important;min-width:0 !important;width:auto !important;min-height:40px !important;height:auto !important;padding:4px 2px !important;display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;background:#14327a;color:#fff !important;font-size:16px !important;line-height:1.05 !important;white-space:nowrap !important;writing-mode:horizontal-tb !important;overflow:hidden}
-.wb5 .rot-acts button .vi{display:block !important;margin:0 !important;font-size:11px !important;line-height:1.1 !important;font-weight:500;color:#dce8ff !important;opacity:1 !important;white-space:nowrap !important}
+.wb5 .rot-acts button .vi{display:block !important;margin:0 !important;font-size:11px !important;line-height:1.1 !important;font-weight:500;color:#dce8ff !important;opacity:1 !important;white-space:normal !important;text-align:center;overflow-wrap:normal}
+.wb5 .rot-acts button.rot-gear{font-size:22px !important;line-height:1 !important}
 .wb5 .rot-foot{margin-top:8px}
 .wb5 .rot-add,#board .wb5 .rot-add{min-height:44px;min-width:96px;background:#fff;color:#14327a;border:2px solid #14327a}
 @media (max-width:640px){
