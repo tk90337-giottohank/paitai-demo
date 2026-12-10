@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f3efe6">
+<title>小姐轉台</title>
+<script>
+(function(){try{var m=localStorage.getItem('paitai-theme')||'light';var light=m==='light'||(m!=='dark'&&window.matchMedia&&matchMedia('(prefers-color-scheme:light)').matches);var r=light?'light':'dark';document.documentElement.setAttribute('data-theme',r);document.documentElement.style.colorScheme=r}catch(e){document.documentElement.setAttribute('data-theme','light')}})();
+</script>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="theme.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+.rot-top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 8px}
+.rot-top h1{font-size:22px;margin:0;line-height:1.2}
+.rot-ver{font-size:12px;font-weight:700;opacity:.75;margin-top:2px}
+.rot-branch{font-weight:800;font-size:15px;text-align:right}
+.rot-banner{margin:0 12px 8px;padding:10px 12px;border-radius:12px;background:#fff6d8;color:#3d2e00;border:1px solid #e6c96a}
+.rot-banner b{display:block;font-size:16px}
+.rot-banner .vi{color:#6a5420;opacity:1}
+.rot-nav{display:flex;gap:8px;padding:0 12px 8px}
+.rot-nav button{flex:1 1 0}
+#board{padding:0 8px 12px}
+.wb5{display:grid;grid-template-columns:repeat(4,1fr);background:#f6f6f2;border:8px solid #b9bcc2;border-radius:6px;color:#1b3fa0;margin-top:8px}
+.wc{border:3px solid #c9a227;min-height:120px;padding:6px;position:relative;min-width:0;overflow:visible;background:#fff}
+.wc.wsoon{background:#ffecec}
+.wl{display:inline-block;background:#fff;border:2px solid #222;color:#111;font-weight:900;font-size:clamp(18px,2.4vw,46px);padding:0 6px;margin-right:6px}
+.wh{font-size:clamp(16px,1.9vw,36px);margin-right:6px;font-weight:bold;color:#1b3fa0}.wh small{font-size:.55em;color:#666;margin-left:2px}
+.wb{font-size:clamp(16px,1.9vw,36px);font-weight:bold;margin-right:6px;color:#0a5}
+.wbody{display:flex;justify-content:space-between;gap:6px;margin-top:4px}
+.wnums{flex:1;min-width:0}
+.wt{text-align:right;font-size:clamp(13px,1.5vw,30px);font-weight:bold;white-space:nowrap;color:#1b3fa0}
+.wnote{font-size:14px;color:#333;margin-top:8px;white-space:pre-wrap}
+.wempty{color:#999}
+#page{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+.rot-copy{position:fixed;left:0;right:0;bottom:0;z-index:80;margin:0;background:#1c2433;color:#f4f1ea;font-size:13px;line-height:1.45;text-align:center;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));border-top:1px solid #3a4458;pointer-events:none}
+body.view-open>.rot-copy{display:none!important}
+#toasts{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:90;pointer-events:none;width:min(92vw,420px)}
+#rotRosterMark h2{font-size:18px;margin:16px 0 6px}
+#rotRosterMark label{display:block;margin:10px 0;font-weight:800}
+#rotRosterMark input,#rotRosterMark textarea{display:block;width:100%;max-width:100%;font-size:16px;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid #c8c2b4;background:#fff;color:#222}
+#rotRosterMark textarea{min-height:160px}
+.rot-gone{display:flex;flex-direction:column;gap:8px}
+.rot-gone div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hint{font-size:14px;line-height:1.45}
+label .vi{font-weight:400}
+@media (max-width:700px){
+  .wb5{grid-template-columns:1fr 1fr}
+  .wl{font-size:20px}
+  .wt{font-size:13px}
+  .rot-branch{text-align:left}
+}
+</style>
+</head>
+<body>
+<header class="rot-top">
+  <div>
+    <h1>小姐轉台<span class="vi">Chuyển bàn</span></h1>
+    <div class="rot-ver">v12.38 獨立轉台</div>
+  </div>
+  <div class="rot-branch" id="rotBranch">分店 新店<span class="vi">Tân Điếm</span></div>
+</header>
+<div class="rot-banner" role="status">
+  <b>未登入・本機示範</b>
+  <span class="vi">Chưa đăng nhập · bản mẫu trên máy này</span>
+  <span>不會寫入店家資料。</span>
+  <span class="vi">Không ghi vào dữ liệu cửa hàng.</span>
+</div>
+<div class="rot-nav">
+  <button type="button" onclick="RotPage.openRoster()">小姐名冊<span class="vi">Danh sách tiếp viên</span></button>
+  <button type="button" class="s" onclick="RotPage.resetDemo()">還原示範<span class="vi">Khôi phục mẫu</span></button>
+</div>
+<div id="board"></div>
+<footer class="rot-copy" id="rotCopy" role="contentinfo">© GIOTTOHANK 陳冠廷 所有僅供授權者使用　一旦查證未經授權將依法求償</footer>
+<div id="page" style="display:none"></div>
+<div id="toasts"></div>
+<dialog id="dlg"><form method="dialog" id="dform"></form></dialog>
+<script src="pages.js"></script>
+<script src="rot-core.js"></script>
+<script src="rot-page.js"></script>
+<script src="rot.js"></script>
+<script>setInterval(function(){if(typeof tick==='function')tick()},1000);</script>
+</body>
+</html>
