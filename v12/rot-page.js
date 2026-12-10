@@ -167,6 +167,14 @@
     restoreOthers(state,bid,before);
     return d;
   }
+  function relabelRoom(html){
+    if(typeof html!=='string')return html;
+    return html
+      .replace(/出房(<span class=vi>)Ra phòng(<\/span>)/g,'原包廂$1Phòng gốc$2')
+      .replace(/出房/g,'原包廂')
+      .replace(/không thể ra phòng/g,'không thể phòng gốc')
+      .replace(/Ra phòng/g,'Phòng gốc');
+  }
   function demoClock(nowMs){
     const T0=nowMs-40*60000;
     const end=nowMs+80*60000;
@@ -188,7 +196,7 @@
     return {clock:c,steps:steps,stay:stay,view:view};
   }
 
-  const api={COPY:COPY,badNick:badNick,parseRosterText:parseRosterText,diffRoster:diffRoster,applyRoster:applyRoster,planRename:planRename,renameIn:renameIn,leaveIn:leaveIn,restoreIn:restoreIn,addOneIn:addOneIn,demoClock:demoClock,demoSteps:demoSteps,branchIdOf:branchIdOf,gNickOf:gNickOf};
+  const api={COPY:COPY,badNick:badNick,parseRosterText:parseRosterText,diffRoster:diffRoster,applyRoster:applyRoster,planRename:planRename,renameIn:renameIn,leaveIn:leaveIn,restoreIn:restoreIn,addOneIn:addOneIn,demoClock:demoClock,demoSteps:demoSteps,branchIdOf:branchIdOf,gNickOf:gNickOf,relabelRoom:relabelRoom};
   if(typeof module==='object'&&module.exports)module.exports=api;
   if(typeof document==='undefined')return;
 
@@ -211,7 +219,7 @@
   function lvl(){return 2}
   function staffLv(){return lvl()}
   function DISP(c){return c==='特殊'?'冠廷':(c||'')}
-  function needRole(n,what){if(lvl()>=n)return true;alert('需幹部以上權限'+(what?'（'+what+'）':'')+'\n目前：未登入');return false}
+  function needRole(n,what){if(lvl()>=n)return true;const label=relabelRoom(String(what||''));alert('需幹部以上權限'+(label?'（'+label+'）':'')+'\n目前：未登入');return false}
   function branchOf(g){return branchIdOf(g)}
   function currentBranch(){return S.branchId||DEFAULT_BRANCH}
   function girlsHere(bid){bid=bid||currentBranch();return (S.girls||[]).filter(function(g){return branchOf(g)===bid})}
@@ -494,5 +502,11 @@
   const pageEl=document.getElementById('page');
   if(pageEl&&!pageEl._copyObs){pageEl._copyObs=new MutationObserver(function(){stampCopy()});pageEl._copyObs.observe(pageEl,{childList:true});}
   stampCopy();
+  if(typeof pageOpen==='function'&&!pageOpen._roomLabel){
+    const rawOpen=pageOpen;
+    const wrappedOpen=function(html,opt){return rawOpen.call(this,relabelRoom(html),opt)};
+    wrappedOpen._roomLabel=1;
+    root.pageOpen=wrappedOpen;
+  }
   render();
 })(typeof window!=='undefined'?window:globalThis);

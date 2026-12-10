@@ -87,6 +87,17 @@ eq(built.view.open,true,'round open');
 eq(built.view.count,2,'transferred twice');
 eq(built.view.chain,'103 → 105 → 201','chain');
 eq(built.view.rows.map(function(r){return r.kind+':'+r.room+':'+r.ms}),['in:103:'+(15*60000),'in:105:'+(7*60000),'away:105:'+(6*60000),'in:201:'+(12*60000)],'durations');
+const outBtn='<p><button type=button class=rot-out-btn onclick="Rot.out(\'201\',\'36\')">出房<span class=vi>Ra phòng</span></button></p>';
+const rel=P.relabelRoom(outBtn);
+eq(rel.indexOf('出房'),-1,'button no longer says 出房');
+eq(rel.indexOf('Ra phòng'),-1,'button Vietnamese no longer says Ra phòng');
+eq(rel.indexOf('原包廂<span class=vi>Phòng gốc</span>')>0,true,'button label is 原包廂');
+eq(rel.indexOf('Rot.out(\'201\',\'36\')')>0,true,'button still calls leave');
+const note=P.relabelRoom('目前不在這間計時，不能出房。<span class=vi>Hiện không tính ở phòng này, không thể ra phòng.</span>');
+eq(note.indexOf('出房'),-1,'note has no 出房');
+eq(note.indexOf('ra phòng'),-1,'note Vietnamese has no ra phòng');
+eq(note.indexOf('不能原包廂')>0,true,'note uses 原包廂');
+eq(note.indexOf('không thể phòng gốc')>0,true,'note Vietnamese uses phòng gốc');
 eq(C.roomElapsed(built.stay,1000000000000),12*60000,'current room 12:00');
 eq(C.remainMs(built.stay,1000000000000,25),13*60000,'13 min left on 1 table');
 
