@@ -42,7 +42,8 @@
     '轉到包廂':'Chuyển sang phòng',
     '加上號碼':'Thêm số',
     '轉台計時':'Giờ chuyển bàn',
-    '轉台提醒分鐘':'Phút nhắc chuyển bàn'
+    '轉台提醒分鐘':'Phút nhắc chuyển bàn',
+    '轉台順序':'Thứ tự chuyển bàn'
   };
 
   const stack=[];

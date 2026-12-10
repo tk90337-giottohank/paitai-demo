@@ -88,5 +88,41 @@ eq(rec2.checks,{C:true},'連續轉台後勾只在C');
 eq(rec2.stay.room,'C','人在C計時');
 eq(rec2.accMs>0,true,'上一段仍留在累積，沒有刪紀錄');
 
+function roomAt(start,end,banStart){return {start:start,end:end,bans:(banStart||[start]).map(function(){return []}),banStart:banStart||[start]}}
+const openRooms={'103':roomAt(0,100*60000,[0]),'105':roomAt(0,100*60000,[0]),'201':roomAt(0,100*60000,[0])};
+let steps=[];
+steps=C.appendStep(steps,{kind:'in',room:'103',at:10*60000},openRooms,10*60000,0);
+steps=C.appendStep(steps,{kind:'in',room:'105',at:22*60000},openRooms,22*60000,0);
+steps=C.appendStep(steps,{kind:'away',room:'105',at:30*60000},openRooms,30*60000,0);
+steps=C.appendStep(steps,{kind:'in',room:'201',at:35*60000},openRooms,35*60000,0);
+let view=C.roundView(steps,{room:'201',inAt:35*60000},null,openRooms,45*60000,0);
+eq(view.open,true,'這一番還開著');
+eq(view.count,2,'轉了2次');
+eq(view.chain,'103 → 105 → 201','順序');
+eq(view.rows.map(function(r){return r.kind+':'+r.room+':'+r.ms}),['in:103:'+(12*60000),'in:105:'+(8*60000),'away:105:'+(5*60000),'in:201:'+(10*60000)],'每段時長含離房');
+const endedRooms={'103':roomAt(0,40*60000,[0]),'105':roomAt(0,40*60000,[0]),'201':roomAt(0,40*60000,[0])};
+view=C.roundView(steps,{room:'201',inAt:35*60000},null,endedRooms,50*60000,0);
+eq(view.open,false,'時間到後這一番不顯示');
+eq(view.why,'時間到','結束原因是時間到');
+eq(view.rows.length,0,'時間到後順序清掉');
+eq(steps.length,4,'時間到沒有刪掉步驟');
+view=C.roundView(steps,null,null,{},50*60000,0);
+eq(view.why,'買單','包廂不在了就是買單');
+eq(view.rows.length,0,'買單後順序清掉');
+eq(steps.length,4,'買單沒有刪掉步驟');
+const renewed={'103':roomAt(0,200*60000,[0,100*60000]),'201':roomAt(0,200*60000,[0,100*60000])};
+view=C.roundView(steps,{room:'201',inAt:35*60000},null,renewed,120*60000,0);
+eq(view.open,true,'續番後下一番重新算');
+eq(view.chain,'201','續番不帶上一番的順序');
+eq(view.count,0,'新的一番還沒轉');
+steps=C.appendStep(steps,{kind:'in',room:'201',at:110*60000},renewed,110*60000,0);
+eq(steps.length,5,'續番後新步驟另記，舊的還在');
+view=C.roundView(steps,{room:'201',inAt:110*60000},null,renewed,120*60000,0);
+eq(view.chain,'201','新的一番只有現在這間');
+eq(view.rows[0].ms,10*60000,'新的一番從新番開始算');
+eq(C.leaveOk({room:'201'},'201'),true,'在這間可以出房');
+eq(C.leaveOk({room:'201'},'103'),false,'不在這間不能出房');
+eq(C.leaveOk(null,'201'),false,'沒有計時不能出房');
+
 if(bad){console.error(bad+' failed / '+n);process.exit(1)}
 console.log('ok '+n+' checks');

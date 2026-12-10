@@ -121,5 +121,91 @@
     });
     return out;
   }
-  return {DEF,normCfg,limitMin,roomElapsed,dueAt,remainMs,tone,totalAccMs,addRoomAdj,addAccAdj,addRemindAdj,stopStay,startStay,autoRooms,effectiveCount,relocatePin,dropCheck,pinRoomsOf};
+  // 與排檯表 rowsOf 相同：最後一番看 end 是否已過；room 不在了就是已買單。
+  function banInfo(room,now,sessionMin){
+    if(!room)return null;
+    const bans=room.bans&&room.bans.length?room.bans:[{}];
+    const last=bans.length-1;
+    const startOf=function(i){
+      const bs=room.banStart||[];
+      if(bs[i]!=null&&bs[i]!=='')return Number(bs[i])||0;
+      if(i===0)return Number(room.start)||0;
+      return (Number(room.start)||0)+i*(Number(sessionMin)||0)*60000;
+    };
+    const start=startOf(last);
+    const end=Number(room.end)||0;
+    const n=Number(now)||0;
+    const open=!(end<n);
+    return {start:start,end:end,open:open,ban:last+1,why:open?'':'時間到'};
+  }
+  function rowsFrom(steps,now){
+    const rows=[];
+    let cur=null;
+    function close(at){
+      if(!cur)return;
+      rows.push({kind:cur.kind,room:cur.room,ms:Math.max(0,(Number(at)||0)-cur.at),live:false});
+      cur=null;
+    }
+    (steps||[]).forEach(function(s){
+      const at=Number(s.at)||0;
+      if(s.kind==='away'){close(at);cur={kind:'away',room:String(s.room||''),at:at};return}
+      close(at);cur={kind:'in',room:String(s.room||''),at:at};
+    });
+    if(cur)rows.push({kind:cur.kind,room:cur.room,ms:Math.max(0,(Number(now)||0)-cur.at),live:true});
+    const rooms=rows.filter(function(r){return r.kind==='in'}).map(function(r){return r.room});
+    return {rows:rows,chain:rooms.join(' → '),count:Math.max(0,rooms.length-1)};
+  }
+  function roundView(steps,stay,away,roomMap,now,sessionMin){
+    const map=roomMap||{};
+    const groups={};
+    (steps||[]).forEach(function(s){
+      const room=String(s.anchorRoom||s.room||'');
+      const st=Number(s.anchorStart)||0;
+      const key=room+'@'+st;
+      if(!groups[key])groups[key]=[];
+      groups[key].push(s);
+    });
+    let chosen=null,closedWhy='',sawClosed=false;
+    Object.keys(groups).forEach(function(k){
+      const g=groups[k];
+      const anchor=String(g[0].anchorRoom||g[0].room||'');
+      const info=banInfo(map[anchor],now,sessionMin);
+      const start=Number(g[0].anchorStart)||0;
+      if(!info){sawClosed=true;closedWhy='買單';return}
+      if(info.start!==start){sawClosed=true;closedWhy='續番';return}
+      if(!info.open){sawClosed=true;closedWhy='時間到';return}
+      if(!chosen||Number(g[g.length-1].at)>=Number(chosen[chosen.length-1].at))chosen=g;
+    });
+    if(!chosen&&stay&&stay.room){
+      const info=banInfo(map[String(stay.room)],now,sessionMin);
+      if(info&&info.open){
+        const at=Math.max(Number(stay.inAt)||0,info.start);
+        chosen=[{kind:'in',room:String(stay.room),at:at,anchorRoom:String(stay.room),anchorStart:info.start}];
+        sawClosed=false;
+      }
+    }
+    if(!chosen&&away&&away.room&&away.outAt!=null){
+      const info=banInfo(map[String(away.room)],now,sessionMin);
+      if(info&&info.open&&Number(away.outAt)>=info.start){
+        chosen=[{kind:'away',room:String(away.room),at:Number(away.outAt),anchorRoom:String(away.room),anchorStart:info.start}];
+        sawClosed=false;
+      }
+    }
+    if(!chosen)return {open:false,why:sawClosed?closedWhy:'',cleared:!!sawClosed,count:0,chain:'',rows:[],anchorRoom:'',anchorStart:0};
+    const built=rowsFrom(chosen,now);
+    const a=chosen[0];
+    return {open:true,why:'',cleared:false,count:built.count,chain:built.chain,rows:built.rows,anchorRoom:String(a.anchorRoom||a.room||''),anchorStart:Number(a.anchorStart)||0};
+  }
+  function appendStep(steps,step,roomMap,now,sessionMin){
+    const list=(steps||[]).map(function(s){return Object.assign({},s)});
+    const view=roundView(list,null,null,roomMap,now,sessionMin);
+    const info=banInfo((roomMap||{})[step.room],now,sessionMin);
+    let anchorRoom=String(step.room||''),anchorStart=info?info.start:0;
+    if(view.open){anchorRoom=view.anchorRoom;anchorStart=view.anchorStart}
+    else if(info&&info.open&&step.kind==='in'){anchorRoom=String(step.room||'');anchorStart=info.start}
+    list.push({kind:step.kind==='away'?'away':'in',room:String(step.room||''),at:Number(step.at)||0,anchorRoom:anchorRoom,anchorStart:Number(anchorStart)||0});
+    return list;
+  }
+  function leaveOk(stay,room){return !!(stay&&String(stay.room)===String(room))}
+  return {DEF,normCfg,limitMin,roomElapsed,dueAt,remainMs,tone,totalAccMs,addRoomAdj,addAccAdj,addRemindAdj,stopStay,startStay,autoRooms,effectiveCount,relocatePin,dropCheck,pinRoomsOf,banInfo,roundView,appendStep,leaveOk};
 });

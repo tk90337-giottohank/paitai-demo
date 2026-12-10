@@ -179,6 +179,7 @@
       rememberLeft(rec,prev);
     }else Core.relocatePin(bag.pins,'',room,g.id);
     pushLog(rec,room,'start',null,'',note);
+    pushStep(rec,{kind:'in',room:room,at:inAt});
     finish(g.id+'號 進房計時 '+room+'（'+hm(inAt)+'，'+who()+'）只開始提醒，不改台數');
   }
   function stop(g,room,kind){
@@ -188,6 +189,7 @@
     rec.away={room:String(room),outAt:now()};
     const min=Math.floor(seg/60000);
     pushLog(rec,room,kind||'out',min,'','本段 '+min+' 分記入累積');
+    pushStep(rec,{kind:'away',room:room,at:now()});
     finish(g.id+'號 出房 '+room+'，本段 '+min+' 分已記入累積（'+who()+'）。未改台數、未改帳單');
     return true;
   }
@@ -207,7 +209,8 @@
     if(!guard('出房'))return;
     room=aq(room);id=aq(id);
     const g=ensureHere(id); if(!g)return;
-    if(!stop(g,room,'out'))alert('這間目前沒有在計時');
+    if(!stop(g,room,'out'))alert('這間目前沒有在計時\nPhòng này hiện không tính giờ');
+    else if(document.getElementById('rotRoundMark'))openRound(room,id);
     else if(document.getElementById('rotAdjMark'))openAdj(room,id);
   }
   function move(from,id,to){
@@ -224,9 +227,55 @@
     Core.relocatePin(bag.pins,from,to,id);
     Core.dropCheck(rec,from);
     rememberLeft(rec,from);
+    pushStep(rec,{kind:'in',room:to,at:now()});
     pushLog(rec,to,'move',null,'',(from||'')+'→'+to+'，上一段 '+segMin+' 分記入累積，已從 '+(from||'')+' 白板拿掉號碼');
     if(typeof pageClose==='function'&&document.getElementById('rotMoveMark'))pageClose();
     finish(id+'號 轉到 '+to+'，這間從現在重新計時（'+who()+'）。未改台數、未改帳單');
+  }
+  function sessionMin(){return (typeof C==='function'&&C().sessionMin)||0}
+  function roomMap(){
+    const o={};
+    Object.keys(S.rooms||{}).forEach(function(r){
+      const x=S.rooms[r];
+      if(x)o[r]={start:x.start,end:x.end,bans:x.bans,banStart:x.banStart};
+    });
+    return o;
+  }
+  function pushStep(rec,step){
+    rec.steps=Core.appendStep(rec.steps||[],step,roomMap(),step.at,sessionMin());
+  }
+  function whyVi(why){
+    if(why==='時間到')return 'hết giờ';
+    if(why==='買單')return 'tính tiền';
+    if(why==='續番')return 'nối bàn';
+    return '';
+  }
+  function openRound(room,id){
+    if(!guard('轉台計時'))return;
+    room=aq(room);id=aq(id);
+    const g=ensureHere(id); if(!g)return;
+    const rec=girlRec(g,false)||{};
+    const at=now();
+    const view=Core.roundView(rec.steps||[],rec.stay,rec.away,roomMap(),at,sessionMin());
+    const nm=(typeof gNick==='function'?gNick(g):'');
+    const head=view.open
+      ?'<p class=rot-round-count>這一番轉了 <b>'+view.count+'</b> 次<span class=vi>Bàn này đã chuyển '+view.count+' lượt</span></p>'
+        +(view.chain?'<p class=rot-round-chain>'+esc(view.chain)+'</p><p class=vi>Thứ tự phòng</p>':'')
+      :(view.cleared
+        ?'<p class=rot-round-count>這一番已結束（'+esc(view.why)+'），轉台順序已清掉。<span class=vi>Bàn này đã kết thúc ('+esc(whyVi(view.why))+'), thứ tự chuyển đã xóa.</span></p><p>下一番重新算。<span class=vi>Bàn sau tính lại từ đầu.</span></p>'
+        :'<p class=rot-round-count>這一番還沒有轉台紀錄。<span class=vi>Bàn này chưa có lượt chuyển.</span></p>');
+    const rows=(view.rows||[]).map(function(row){
+      const clock=clockOf(row.ms);
+      if(row.kind==='away')return '<div class=rot-round-row><b>離房 '+esc(clock)+(row.live?'（進行中）':'')+'</b><span class=vi>Rời phòng '+esc(clock)+(row.live?' (đang tính)':'')+'</span></div>';
+      return '<div class=rot-round-row><b>'+esc(row.room)+' 待了 '+esc(clock)+(row.live?'（進行中）':'')+'</b><span class=vi>Phòng '+esc(row.room)+' ở '+esc(clock)+(row.live?' (đang tính)':'')+'</span></div>';
+    }).join('');
+    const canOut=Core.leaveOk(rec.stay,room);
+    const outBtn=canOut
+      ?'<p><button type=button class=rot-out-btn onclick="Rot.out(\''+room+'\',\''+id+'\')">出房<span class=vi>Ra phòng</span></button></p>'
+      :'<p class=rot-round-note>目前不在這間計時，不能出房。<span class=vi>Hiện không tính ở phòng này, không thể ra phòng.</span></p>';
+    const html='<div id=rotRoundMark class=rot-round><p class=rot-round-who>'+esc(id)+' '+esc(nm)+'</p>'+head+rows+outBtn+'</div>';
+    const refreshing=!!document.getElementById('rotRoundMark');
+    pageOpen(html,{title:id+' 轉台順序',vi:'Thứ tự chuyển bàn',replace:refreshing,reopen:function(){openRound(room,id)}});
   }
   function rememberLeft(rec,room){
     if(!rec||!room)return;
@@ -306,6 +355,11 @@
     if(ts>now()+60000){alert('進房時間不能晚於現在');return}
     const prev=rec.stay.inAt;
     rec.stay.inAt=ts;
+    if(rec.steps){
+      for(let i=rec.steps.length-1;i>=0;i--){
+        if(rec.steps[i].kind==='in'&&String(rec.steps[i].room)===String(room)){rec.steps[i].at=ts;break}
+      }
+    }
     rec.stay.roomAdjMs=0;
     rec.stay.beeped=false;
     pushLog(rec,room,'inAt',null,reason(),hm(prev)+'→'+hm(ts));
@@ -380,7 +434,7 @@
       +[1,2,3,4,5].map(function(n){return '<button type=button onclick="Rot.setTables(\''+room+'\',\''+id+'\','+n+')">'+n+'</button>'}).join(' ')
       +' <input id=rotN type=number min=1 max=12 value="'+(cnt.manual?cnt.n:'')+'" style="width:4em;min-height:48px;font-size:20px"> '
       +'<button type=button onclick="Rot.setTablesInput(\''+room+'\',\''+id+'\')">'+bi('手改','Sửa tay')+'</button></p>'
-      +'<p><button type=button onclick="Rot.out(\''+room+'\',\''+id+'\')">'+bi('原包廂','Phòng gốc')+'</button> '
+      +'<p><button type=button onclick="Rot.openRound(\''+room+'\',\''+id+'\')">'+bi('原包廂','Phòng gốc')+'</button> '
       +'<button type=button onclick="Rot.openMove(\''+room+'\',\''+id+'\')">'+bi('轉台','Chuyển bàn')+'</button> '
       +'<button type=button class=s onclick="Rot.erase(\''+room+'\',\''+id+'\')">'+bi('清掉勾與磁鐵','Xóa dấu và nam châm')+'</button></p>'
       +(window.Xfer?'<p><button type=button class=s onclick="Xfer.adj(\''+room+'\')">'+bi('包廂節時間（原本的時間調整）','Giờ tiết phòng (chỉnh giờ cũ)')+'</button></p>':'')
@@ -467,7 +521,7 @@
         if(row.watch)return '<div class=rot-watch><span class=rot-watch-lab>'+esc(row.lab)+'</span><b class=rot-watch-time>'+esc(row.time)+'</b>'+(row.lap>1?'<span class=rot-laps>第'+row.lap+'圈</span>':'')+'<span class=vi>'+esc(row.vi)+'</span></div>';
         return '<div class=rot-row><span class=rot-zh>'+esc(row.zh)+'</span><span class=vi>'+esc(row.vi)+'</span></div>';
       }).join('');
-      const acts=edit&&stay?'<div class=rot-acts><button type=button onclick="Rot.out(\''+aq(r)+'\',\''+aq(id)+'\')">原包廂<span class=vi>Phòng gốc</span></button><button type=button onclick="Rot.openMove(\''+aq(r)+'\',\''+aq(id)+'\')">轉台<span class=vi>Chuyển bàn</span></button><button type=button class=rot-gear aria-label="更動時間" onclick="Rot.openAdj(\''+aq(r)+'\',\''+aq(id)+'\')"><span aria-hidden="true">⚙️</span></button></div>':'';
+      const acts=edit&&stay?'<div class=rot-acts><button type=button onclick="Rot.openRound(\''+aq(r)+'\',\''+aq(id)+'\')">原包廂<span class=vi>Phòng gốc</span></button><button type=button onclick="Rot.openMove(\''+aq(r)+'\',\''+aq(id)+'\')">轉台<span class=vi>Chuyển bàn</span></button><button type=button class=rot-gear aria-label="更動時間" onclick="Rot.openAdj(\''+aq(r)+'\',\''+aq(id)+'\')"><span aria-hidden="true">⚙️</span></button></div>':'';
       return '<div class="wn rot-item rot-'+v.tone+'">'+hit+sub+acts+'</div>';
     }).join('');
   }
@@ -704,6 +758,18 @@
 .wb5 .rot-acts button.rot-gear{font-size:22px !important;line-height:1 !important}
 .wb5 .rot-foot{margin-top:8px}
 .wb5 .rot-add,#board .wb5 .rot-add{min-height:44px;min-width:96px;background:#fff;color:#14327a;border:2px solid #14327a}
+.rot-round{color:#142033}
+.rot-round-who{font-size:22px;font-weight:900;margin:8px 0;color:#142033}
+.rot-round-count{font-size:20px;font-weight:800;line-height:1.35;color:#142033}
+.rot-round-count b{color:#8a4b08;font-size:32px}
+.rot-round-count .vi,.rot-round-note .vi,.rot-round>.vi{display:block;color:#1d4e89;font-size:14px;font-weight:600;margin-top:2px}
+.rot-round-chain{font-size:28px;font-weight:900;color:#14327a;line-height:1.3;margin:8px 0 0}
+.rot-round-row{margin:10px 0;padding:8px 10px;background:#0d2244;border-radius:8px}
+.rot-round-row b{display:block;font-size:20px;color:#fff}
+.rot-round-row .vi{display:block;color:#d6e8ff;font-size:14px;font-weight:600;margin-top:2px}
+.rot-round-note{font-size:16px;color:#142033}
+.rot-out-btn{min-height:52px;min-width:120px;font-size:20px;background:#14327a;color:#fff}
+.rot-out-btn .vi{display:block;font-size:13px;font-weight:600;color:#fff;background:transparent}
 @media (max-width:640px){
   .wb5,#board .wb5{grid-template-columns:minmax(0,1fr) !important}
   #board .wc{min-height:0}
@@ -729,6 +795,6 @@
 .rot-cfg .hint{color:#d5e4ff !important;font-size:13px}
 `;
   document.head.appendChild(css);
-  window.Rot={tap:tap,out:out,move:move,pin:pin,erase:erase,openAdj:openAdj,openMove:openMove,openAdd:openAdd,openRoom:openRoom,openCfg:openCfg,saveCfg:saveCfg,applyDelta:applyDelta,setEntry:setEntry,setTables:setTables,setTablesInput:setTablesInput,view:viewOf,count:countOf};
+  window.Rot={tap:tap,out:out,move:move,pin:pin,erase:erase,openAdj:openAdj,openMove:openMove,openAdd:openAdd,openRoom:openRoom,openRound:openRound,openCfg:openCfg,saveCfg:saveCfg,applyDelta:applyDelta,setEntry:setEntry,setTables:setTables,setTablesInput:setTablesInput,view:viewOf,count:countOf};
   if(typeof render==='function')render();
 })();
