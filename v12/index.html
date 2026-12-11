@@ -129,7 +129,7 @@ dialog input[type=text]{width:100%;box-sizing:border-box}#sugg{width:100%}#guest
 .branchbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px;margin:4px 0 0}
 .branchbar .blab{color:#9ab}.branchbar select{min-height:40px;font-size:15px;padding:4px 8px;border-radius:8px}
 </style>
-<link rel="stylesheet" href="theme.css?v=12.38"></head><body>
+<link rel="stylesheet" href="theme.css?v=12.40"></head><body>
 <header class="appbar">
 <div class="appbar-top">
  <h1 id="store"></h1>
@@ -727,7 +727,10 @@ function openPayrollLegacy(){if(!needRole(2,'舊月薪表'))return;pgMonth=pgMon
 function payCSV(){dl('少爺薪資-'+pgMonth+'.csv',[['編號','姓名','部門','計薪','上班','休','請假','曠職','底薪小計','超休扣','請假扣','曠職扣','全勤','訂番幹部獎金','調整','實發'],...S.staff.map(s=>{const p=pay(s,pgMonth);return[s.id,s.name,staffDept(s),s.payType,p.work,p.off,p.leave,p.absent,p.base,-p.dOver,-p.dLeave,-p.dAbs,p.full,p.obAmt,p.adjAmt,p.total]})])}
 
 // ---- 3. 小姐台數計算 ----
-function girlDay(id,day){const it=taiItems().filter(e=>e.girl==id&&e.day==day),tai=it.reduce((a,e)=>a+e.tai,0),pv=it.filter(e=>e.priv).length,red=S.redLog.filter(x=>x.girl==id&&bizDay(x.t)==day).length,blue=S.blueLog.filter(x=>x.girl==id&&bizDay(x.t)==day).length,ob=S.orderBonus.filter(o=>o.girl==id&&bizDay(o.t)==day),obAmt=ob.reduce((a,o)=>a+o.girlAmt,0),adj=(S.girlAdj[day]||{})[id]||[],adjAmt=adj.reduce((a,x)=>a+x.amt,0),taiAmt=tai*C().girlTaiRate;
+// v12.40 已日結（hist 有存檔）且當日資料裡已沒有那天的紀錄（換日後會被清掉）時，改讀 hist 存檔的小姐台數；只讀，不改任何存檔。
+function dayHasLive(day){return taiItems().some(e=>e.day==day)||S.redLog.some(x=>bizDay(x.t)==day)||S.blueLog.some(x=>bizDay(x.t)==day)||S.orderBonus.some(o=>bizDay(o.t)==day)}
+function girlDayFromHist(id,day){const rec=S.hist&&S.hist[day];if(!rec||!rec.girls||dayHasLive(day))return null;const g=rec.girls[id]||{},tai=+g.tai||0,obAmt=+g.obAmt||0,adjLive=(S.girlAdj[day]||{})[id]||[],adj=adjLive.length?adjLive:((+g.adjAmt||0)?[{type:'存檔',amt:+g.adjAmt,note:'',t:rec.closedAt||0}]:[]),adjAmt=adj.reduce((a,x)=>a+x.amt,0),taiAmt=g.taiAmt!=null?+g.taiAmt:tai*C().girlTaiRate;return{tai,pv:+g.pv||0,red:+g.red||0,blue:+g.blue||0,obN:+g.obN||0,obAmt,adj,adjAmt,taiAmt,total:taiAmt+obAmt+adjAmt}}
+function girlDay(id,day){const fh=girlDayFromHist(id,day);if(fh)return fh;const it=taiItems().filter(e=>e.girl==id&&e.day==day),tai=it.reduce((a,e)=>a+e.tai,0),pv=it.filter(e=>e.priv).length,red=S.redLog.filter(x=>x.girl==id&&bizDay(x.t)==day).length,blue=S.blueLog.filter(x=>x.girl==id&&bizDay(x.t)==day).length,ob=S.orderBonus.filter(o=>o.girl==id&&bizDay(o.t)==day),obAmt=ob.reduce((a,o)=>a+o.girlAmt,0),adj=(S.girlAdj[day]||{})[id]||[],adjAmt=adj.reduce((a,x)=>a+x.amt,0),taiAmt=tai*C().girlTaiRate;
  return{tai,pv,red,blue,obN:ob.length,obAmt,adj,adjAmt,taiAmt,total:taiAmt+obAmt+adjAmt}}
 function girlAdj(id){const ty=prompt('類型：預支 / 扣款 / 獎金','預支');if(!ty)return;const a=+prompt('金額（元）','0');if(!a)return;const note=prompt('備註','')||'';const m=(S.girlAdj[pgDay]=S.girlAdj[pgDay]||{});(m[id]=m[id]||[]).push({type:ty,amt:ty=='獎金'?Math.abs(a):-Math.abs(a),note,t:now()});log(`小姐調整 ${id} ${ty} ${a}`);save();openGirlPay()}
 let gpMode='日',gpAll=false;
@@ -1308,4 +1311,4 @@ ${sug.ranked.length?`<ol class=slrank>${sug.ranked.map((r,i)=>`<li style="${sug.
 function sheetLearnRebuild(){const days=new Set((S.sheetLog||[]).filter(e=>e&&e.imp&&e.day).map(e=>e.day));Object.values(S.rooms||{}).forEach(x=>{if(x&&x.imp&&x.start&&typeof bizDay==='function')days.add(bizDay(x.start))});if(!days.size)days.add(S.openDay||bizDay(now()));[...days].forEach(d=>sheetLearnIngest(d));const lab=[...days].sort().join('、');log('自動排台學習：已納入 '+lab);save();toast('已重建學習資料（'+lab+'）');openSheetLearn()}
 
 document.getElementById('op').value=S.op||'';render();setInterval(tick,1000);
-</script><script src="pages.js?v=12.38"></script><script src="checkin-places.js?v=12.38"></script><script src="girl-bind.js?v=12.38"></script><script src="sheet-photo-log.js?v=12.38"></script><script src="payout.js?v=12.38"></script><script src="cadre-pay.js?v=12.38"></script><script src="grid.js?v=12.38"></script><script src="transfer.js?v=12.38"></script><script src="rot-core.js?v=12.38"></script><script src="rot.js?v=12.38"></script><script src="dayroll.js?v=12.38"></script><script src="nav.js?v=12.38"></script><script src="att.js?v=12.38"></script><script src="import-sheet.js?v=12.38"></script><script src="i18n-data.js?v=12.38"></script><script src="i18n.js?v=12.38"></script><script src="theme.js?v=12.38"></script><script type=module src="cloud.js?v=12.38"></script></body></html>
+</script><script src="pages.js?v=12.40"></script><script src="checkin-places.js?v=12.40"></script><script src="girl-bind.js?v=12.40"></script><script src="sheet-photo-log.js?v=12.40"></script><script src="payout.js?v=12.40"></script><script src="cadre-pay.js?v=12.40"></script><script src="grid.js?v=12.40"></script><script src="transfer.js?v=12.40"></script><script src="rot-core.js?v=12.40"></script><script src="rot.js?v=12.40"></script><script src="dayroll.js?v=12.40"></script><script src="nav.js?v=12.40"></script><script src="att.js?v=12.40"></script><script src="import-sheet.js?v=12.40"></script><script src="i18n-data.js?v=12.40"></script><script src="i18n.js?v=12.40"></script><script src="theme.js?v=12.40"></script><script type=module src="cloud.js?v=12.40"></script></body></html>
